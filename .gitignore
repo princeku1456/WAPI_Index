@@ -1,0 +1,7 @@
+# Raw CSV datasets (exceed GitHub 100 MB file size limit)
+*.csv
+
+# OS / Python artifacts
+.DS_Store
+__pycache__/
+*.pyc

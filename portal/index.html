@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WAPI Demo Portal — Revenue & Land Reforms Department, Bihar</title>
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-emblem">WAPI</div>
+        <div>
+          <h1>Workload-Adjusted Performance Index <span class="badge-open">Open Demo · No Login</span></h1>
+          <p class="subtitle">Revenue &amp; Land Reforms Department, Bihar &middot; <span id="active-window-label">Monthly Window: 2026-10-27 to 2026-11-30</span></p>
+        </div>
+      </div>
+      <div class="header-controls">
+        <div class="period-switch" role="group" aria-label="Time Period">
+          <button class="period-type-btn active" data-ptype="monthly">Monthly</button>
+          <button class="period-type-btn" data-ptype="quarterly">Quarterly</button>
+          <select id="period-select" class="select-period"></select>
+        </div>
+        <div class="level-switch" role="group" aria-label="Administrative Level">
+          <button id="btn-level-blocks" class="level-btn active" data-level="blocks">
+            Block / Anchal <span class="count-pill" id="count-blocks">537</span>
+          </button>
+          <button id="btn-level-districts" class="level-btn" data-level="districts">
+            District <span class="count-pill" id="count-districts">38</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="flow-nav" aria-label="Portal Workflow">
+    <div class="flow-nav-inner">
+      <button class="flow-tab active" data-tab="rankings">
+        <span class="step-num">1</span> Rankings &amp; Bihar Map
+      </button>
+      <button class="flow-tab" data-tab="scorecard">
+        <span class="step-num">2</span> Unit Scorecard
+      </button>
+      <button class="flow-tab" data-tab="simulation">
+        <span class="step-num">3</span> 30-Day Simulation
+      </button>
+      <button class="flow-tab" data-tab="workload">
+        <span class="step-num">4</span> Workload &amp; Fairness
+      </button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: RANKINGS & BIHAR MAP -->
+    <section id="tab-rankings" class="tab-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Units Ranked</div>
+          <div class="kpi-value" id="kpi-total">–</div>
+          <div class="kpi-sub" id="kpi-total-sub">Active &ge; 30 cases</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Tier A (Top Performers)</div>
+          <div class="kpi-value text-emerald" id="kpi-tier-a">–</div>
+          <div class="kpi-sub">Top 25% with no floor flags</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Needs Attention (Flagged)</div>
+          <div class="kpi-value text-amber" id="kpi-flagged">–</div>
+          <div class="kpi-sub">Capped at Tier B max</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Typical Workload</div>
+          <div class="kpi-value" id="kpi-median-l">–</div>
+          <div class="kpi-sub">Median new cases / staff (30d)</div>
+        </div>
+      </div>
+
+      <div class="map-and-table-grid">
+        <div class="card map-card">
+          <div class="card-header map-header">
+            <div>
+              <h3>Bihar District Map</h3>
+              <p class="card-sub" id="map-sub">Click a district to filter</p>
+            </div>
+            <select id="map-metric" class="select-ctrl">
+              <option value="tier">Tier (A–D)</option>
+              <option value="score">WAPI Score</option>
+              <option value="L">Workload (L)</option>
+            </select>
+          </div>
+          <div id="bihar-map-container" class="map-box"></div>
+          <div class="map-footer" id="map-legend"></div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <div class="toolbar-left">
+              <input type="search" id="search-input" class="input-search" placeholder="Search unit or district..." />
+              <select id="filter-district" class="select-ctrl">
+                <option value="">All Districts</option>
+              </select>
+              <select id="filter-trend" class="select-ctrl">
+                <option value="">All Trends</option>
+                <option value="Improving">Improving</option>
+                <option value="Steady">Steady</option>
+                <option value="Worsening">Worsening</option>
+              </select>
+              <label class="checkbox-ctrl">
+                <input type="checkbox" id="filter-flagged" />
+                <span>Flagged Only</span>
+              </label>
+            </div>
+            <div class="tier-pills" role="group" aria-label="Filter by Tier">
+              <button class="tier-pill active" data-tier="">All</button>
+              <button class="tier-pill tier-A" data-tier="A">Tier A</button>
+              <button class="tier-pill tier-B" data-tier="B">Tier B</button>
+              <button class="tier-pill tier-C" data-tier="C">Tier C</button>
+              <button class="tier-pill tier-D" data-tier="D">Tier D</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table" id="rankings-table">
+              <thead>
+                <tr>
+                  <th class="sortable" data-sort="rank">Rank</th>
+                  <th class="sortable" data-sort="wk_chg" title="Rank change vs previous period">Chg.</th>
+                  <th class="sortable" data-sort="name">Unit</th>
+                  <th class="sortable" data-sort="score">WAPI Score</th>
+                  <th>Tier</th>
+                  <th>Alerts</th>
+                  <th>90-Day Trend</th>
+                </tr>
+              </thead>
+              <tbody id="rankings-tbody"></tbody>
+            </table>
+          </div>
+          <div class="table-footer">
+            <span id="table-showing">Showing 0 units</span>
+            <span class="hint-text">Click any row to view its full Scorecard</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: UNIT SCORECARD -->
+    <section id="tab-scorecard" class="tab-panel">
+      <div class="card scorecard-selector-bar">
+        <label for="scorecard-select"><strong>Inspect Unit:</strong></label>
+        <select id="scorecard-select" class="select-ctrl select-wide"></select>
+        <button id="btn-open-sim" class="btn-primary">Simulate 30-Day Scenario &rarr;</button>
+      </div>
+      <div id="scorecard-content"></div>
+    </section>
+
+    <!-- TAB 3: 30-DAY SIMULATION -->
+    <section id="tab-simulation" class="tab-panel">
+      <div class="card scorecard-selector-bar">
+        <label for="sim-unit-select"><strong>Unit for 30-Day Simulation:</strong></label>
+        <select id="sim-unit-select" class="select-ctrl select-wide"></select>
+        <button id="btn-sim-reset" class="btn-secondary">Reset to Actual 30-Day Counts</button>
+      </div>
+      <div id="simulation-content"></div>
+    </section>
+
+    <!-- TAB 4: WORKLOAD & FAIRNESS (RANK-ORDERED) -->
+    <section id="tab-workload" class="tab-panel">
+      <div class="kpi-grid" id="workload-kpis"></div>
+
+      <div class="card">
+        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 id="workload-table-title">Rank-Ordered Workload &amp; Fairness Comparison</h3>
+            <p class="card-sub">Listed in WAPI Rank order (#1, #2, #3...) so you can compare actual disposal against what is expected for each unit's caseload.</p>
+          </div>
+          <input type="search" id="workload-search" class="input-search" placeholder="Filter by unit or district..." />
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>WAPI Rank</th>
+                <th>Unit</th>
+                <th>Workload (Cases/Staff)</th>
+                <th>Actual Disposal</th>
+                <th>Expected for Workload</th>
+                <th>Difference</th>
+                <th>Old Raw Rank</th>
+                <th>Rank Shift (Fairness)</th>
+              </tr>
+            </thead>
+            <tbody id="workload-tbody"></tbody>
+          </table>
+        </div>
+        <div class="table-footer">
+          <span id="workload-showing">Showing 0 units</span>
+          <span class="hint-text">Positive Rank Shift (+) means WAPI rewarded the unit for handling a heavy workload or low backlog</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js?v=3"></script>
+</body>
+</html>
