@@ -457,6 +457,61 @@ function renderScorecard() {
       ? `Serving more disposed cases within statutory timelines (currently ${u.T_raw}% vs ${u.exp_T}% expected) raises Timeliness.`
       : `Reducing reverted/rejected cases (currently ${u.Q_raw}% vs ${u.exp_Q}% expected) clears the Quality rework drag.`;
 
+  const childBlocks =
+    currentLevel === "districts"
+      ? getPeriodObj().blocks.ranked.filter((b) => b.district === u.name)
+      : [];
+
+  const childBlocksCard =
+    currentLevel === "districts"
+      ? `<div class="card">
+          <div class="card-header">
+            <h3>Blocks / Anchals in ${u.name} (${childBlocks.length} blocks)</h3>
+            <p class="card-sub">Ordered by rank within ${u.name}. Click any block row to inspect its full Block Scorecard.</p>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="district-blocks-table">
+              <thead>
+                <tr>
+                  <th>Dist. Rank</th>
+                  <th>State Rank</th>
+                  <th>Block / Anchal</th>
+                  <th>WAPI Score</th>
+                  <th>Tier</th>
+                  <th>Workload (L)</th>
+                  <th>Disposal (%)</th>
+                  <th>Pending (CP)</th>
+                  <th>90-Day Trend</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${childBlocks
+                  .map((b) => {
+                    const barCol = TIER_COLORS[b.tier] || "#3b82f6";
+                    return `<tr data-block-id="${b.id}">
+                      <td><strong>#${b.within_dist_rank}</strong></td>
+                      <td>#${b.rank}</td>
+                      <td><strong>${b.name}</strong></td>
+                      <td>
+                        <div class="score-cell">
+                          <strong>${b.score.toFixed(1)}</strong>
+                          <div class="score-bar-bg"><div class="score-bar-fill" style="width:${b.score}%;background:${barCol};"></div></div>
+                        </div>
+                      </td>
+                      <td><span class="tier-badge tier-${b.tier}-badge">Tier ${b.tier}</span></td>
+                      <td>${b.L} <span class="hint-text">(${b.E} staff)</span></td>
+                      <td>${b.D_raw}%</td>
+                      <td>${b.CP.toLocaleString()}</td>
+                      <td><span class="trend-chip trend-${b.trend_90}">${b.trend_90}</span></td>
+                    </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>`
+      : "";
+
   document.getElementById("scorecard-content").innerHTML = `
     <div class="card">
       <div class="sc-hero">
@@ -493,6 +548,8 @@ function renderScorecard() {
           .join("")}
       </div>
     </div>
+
+    ${childBlocksCard}
 
     <div class="card">
       <div class="card-header">
@@ -536,6 +593,19 @@ function renderScorecard() {
       </div>
     </div>
   `;
+
+  if (currentLevel === "districts") {
+    document.querySelectorAll("#district-blocks-table tbody tr").forEach((tr) => {
+      tr.addEventListener("click", () => {
+        const blockId = tr.dataset.blockId;
+        currentLevel = "blocks";
+        document.querySelectorAll(".level-btn").forEach((b) => b.classList.toggle("active", b.dataset.level === "blocks"));
+        selectedUnitId = blockId;
+        renderAll();
+        switchTab("scorecard");
+      });
+    });
+  }
 }
 
 function renderSimulation() {
