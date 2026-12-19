@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WAPI Demo Portal — Revenue & Land Reforms Department, Bihar</title>
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <header class="topbar">
@@ -91,6 +91,7 @@
             </select>
           </div>
           <div id="bihar-map-container" class="map-box"></div>
+          <div id="map-tooltip" class="map-tooltip" hidden></div>
           <div class="map-footer" id="map-legend"></div>
         </div>
 
@@ -139,7 +140,7 @@
           </div>
           <div class="table-footer">
             <span id="table-showing">Showing 0 units</span>
-            <span class="hint-text">Click any row to view its full Scorecard</span>
+            <div id="table-pagination" class="pagination-bar"></div>
           </div>
         </div>
       </div>
@@ -202,6 +203,6 @@
     </section>
   </main>
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

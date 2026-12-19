@@ -16,6 +16,8 @@ const filterState = {
   workloadSearch: "",
   sortKey: "rank",
   sortDir: "asc",
+  page: 1,
+  pageSize: 25,
 };
 
 const TIER_COLORS = {
@@ -89,22 +91,26 @@ function bindEvents() {
 
   document.getElementById("search-input").addEventListener("input", (e) => {
     filterState.search = e.target.value.trim().toLowerCase();
+    filterState.page = 1;
     renderRankingsTable();
   });
 
   document.getElementById("filter-district").addEventListener("change", (e) => {
     filterState.district = e.target.value;
+    filterState.page = 1;
     renderRankingsTable();
     renderBiharMap();
   });
 
   document.getElementById("filter-trend").addEventListener("change", (e) => {
     filterState.trend = e.target.value;
+    filterState.page = 1;
     renderRankingsTable();
   });
 
   document.getElementById("filter-flagged").addEventListener("change", (e) => {
     filterState.flaggedOnly = e.target.checked;
+    filterState.page = 1;
     renderRankingsTable();
   });
 
@@ -113,6 +119,7 @@ function bindEvents() {
       document.querySelectorAll(".tier-pill").forEach((p) => p.classList.remove("active"));
       pill.classList.add("active");
       filterState.tier = pill.dataset.tier;
+      filterState.page = 1;
       renderRankingsTable();
     });
   });
@@ -303,13 +310,30 @@ function renderBiharMap() {
     .join("");
 
   const container = document.getElementById("bihar-map-container");
+  const tooltip = document.getElementById("map-tooltip");
   container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">${paths}</svg>`;
 
   container.querySelectorAll(".district-shape").forEach((el) => {
+    el.addEventListener("mousemove", (e) => {
+      const dName = el.dataset.district;
+      const dObj = distMap.get(dName);
+      if (dObj) {
+        tooltip.innerHTML = `<strong>${dName}</strong> · Rank #${dObj.rank}<br/>Score: <strong>${dObj.score.toFixed(1)}</strong> (Tier ${dObj.tier}) · L = ${dObj.L}`;
+      } else {
+        tooltip.innerHTML = `<strong>${dName}</strong>`;
+      }
+      tooltip.hidden = false;
+      tooltip.style.left = `${e.clientX + 12}px`;
+      tooltip.style.top = `${e.clientY + 12}px`;
+    });
+    el.addEventListener("mouseleave", () => {
+      tooltip.hidden = true;
+    });
     el.addEventListener("click", () => {
       const dName = el.dataset.district;
       if (currentLevel === "blocks") {
         filterState.district = filterState.district === dName ? "" : dName;
+        filterState.page = 1;
         document.getElementById("filter-district").value = filterState.district;
         renderRankingsTable();
         renderBiharMap();
@@ -389,8 +413,14 @@ function renderRankingsTable() {
     return ((a[k] ?? 0) - (b[k] ?? 0)) * dir;
   });
 
+  const totalFiltered = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / filterState.pageSize));
+  if (filterState.page > totalPages) filterState.page = totalPages;
+  const startIdx = (filterState.page - 1) * filterState.pageSize;
+  const pageRows = filtered.slice(startIdx, startIdx + filterState.pageSize);
+
   const tbody = document.getElementById("rankings-tbody");
-  tbody.innerHTML = filtered
+  tbody.innerHTML = pageRows
     .map((u) => {
       const flagsHtml = u.diag_flags.length
         ? u.diag_flags
@@ -432,7 +462,28 @@ function renderRankingsTable() {
     });
   });
 
-  document.getElementById("table-showing").textContent = `Showing ${filtered.length} of ${units.length} units`;
+  const endIdx = Math.min(startIdx + pageRows.length, totalFiltered);
+  document.getElementById("table-showing").textContent =
+    totalFiltered === 0 ? "No matching units" : `Showing ${startIdx + 1}–${endIdx} of ${totalFiltered} units`;
+
+  const pagBar = document.getElementById("table-pagination");
+  if (totalPages <= 1) {
+    pagBar.innerHTML = `<span class="hint-text">Click any row to view Scorecard</span>`;
+  } else {
+    pagBar.innerHTML = `
+      <button class="page-btn" id="pg-prev" ${filterState.page <= 1 ? "disabled" : ""}>&larr; Prev</button>
+      <span class="hint-text">Page ${filterState.page} / ${totalPages}</span>
+      <button class="page-btn" id="pg-next" ${filterState.page >= totalPages ? "disabled" : ""}>Next &rarr;</button>
+    `;
+    document.getElementById("pg-prev")?.addEventListener("click", () => {
+      filterState.page = Math.max(1, filterState.page - 1);
+      renderRankingsTable();
+    });
+    document.getElementById("pg-next")?.addEventListener("click", () => {
+      filterState.page = Math.min(totalPages, filterState.page + 1);
+      renderRankingsTable();
+    });
+  }
 }
 
 function renderScorecard() {
@@ -536,11 +587,14 @@ function renderScorecard() {
         ${pillars
           .map((p) => {
             const good = p.z >= 0;
+            const barPct = Math.max(10, Math.min(100, Math.round(((p.z + 3) / 6) * 100)));
+            const barColor = good ? "var(--emerald)" : "var(--rose)";
             return `<div class="pillar-card">
               <div class="pillar-card-head">
                 <strong>${p.name} (${p.weight})</strong>
                 <span class="pillar-status ${good ? "status-good" : "status-bad"}">${good ? "Above Expected" : "Below Expected"}</span>
               </div>
+              <div class="pillar-bar-track"><div class="pillar-bar-fill" style="width:${barPct}%;background:${barColor};"></div></div>
               <div class="pillar-nums">Actual: <strong>${p.actual}</strong> &middot; Expected: <strong>${p.expected}</strong></div>
               <div class="hint-text">${p.note}</div>
             </div>`;
@@ -622,6 +676,13 @@ function renderSimulation() {
       </div>
 
       <div class="sim-compare-grid" id="sim-compare-boxes"></div>
+
+      <div class="preset-bar">
+        <span class="hint-text"><strong>Quick Scenarios:</strong></span>
+        <button class="preset-btn" id="preset-clear-25">Clear 25% More Pending</button>
+        <button class="preset-btn" id="preset-timely-90">Hit 90% Timeliness</button>
+        <button class="preset-btn" id="preset-add-staff">+2 Additional Staff</button>
+      </div>
 
       <div class="sim-grid">
         <div class="sim-ctrl">
@@ -763,6 +824,23 @@ function renderSimulation() {
   };
 
   simIds.forEach((id) => document.getElementById(id).addEventListener("input", updateSim));
+
+  document.getElementById("preset-clear-25").addEventListener("click", () => {
+    const el = document.getElementById("sim-x");
+    const extra = Math.round(u.CP * 0.25);
+    el.value = Math.min(Number(el.max), Number(el.value) + extra);
+    updateSim();
+  });
+  document.getElementById("preset-timely-90").addEventListener("click", () => {
+    document.getElementById("sim-t").value = 90;
+    updateSim();
+  });
+  document.getElementById("preset-add-staff").addEventListener("click", () => {
+    const el = document.getElementById("sim-e");
+    el.value = Math.min(Number(el.max), Number(el.value) + 2);
+    updateSim();
+  });
+
   updateSim();
 }
 
