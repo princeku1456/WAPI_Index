@@ -3,7 +3,7 @@ let BIHAR_GEO = null;
 let currentLevel = "blocks"; // "blocks" | "districts"
 let currentPeriodType = "monthly"; // "monthly" | "quarterly"
 let currentPeriodId = "2026-11";
-let currentTab = "rankings";
+let currentTab = "map";
 let selectedUnitId = null;
 let mapMetric = "tier";
 
@@ -139,25 +139,7 @@ function bindEvents() {
 
   document.getElementById("scorecard-select").addEventListener("change", (e) => {
     selectedUnitId = e.target.value;
-    document.getElementById("sim-unit-select").value = selectedUnitId;
     renderScorecard();
-    renderSimulation();
-  });
-
-  document.getElementById("sim-unit-select").addEventListener("change", (e) => {
-    selectedUnitId = e.target.value;
-    document.getElementById("scorecard-select").value = selectedUnitId;
-    renderScorecard();
-    renderSimulation();
-  });
-
-  document.getElementById("btn-open-sim").addEventListener("click", () => {
-    renderSimulation();
-    switchTab("simulation");
-  });
-
-  document.getElementById("btn-sim-reset").addEventListener("click", () => {
-    renderSimulation();
   });
 
   document.getElementById("workload-search").addEventListener("input", (e) => {
@@ -202,6 +184,17 @@ function renderAll() {
   document.getElementById("kpi-median-l").textContent = levelObj.validation.median_L;
 
   const distSel = document.getElementById("filter-district");
+  document.querySelectorAll("#scorecard-history-table tbody tr").forEach((tr) => {
+    tr.addEventListener("click", () => {
+      const pid = tr.dataset.periodId;
+      if (!pid || pid === currentPeriodId) return;
+      currentPeriodId = pid;
+      document.getElementById("period-select").value = currentPeriodId;
+      renderAll();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+
   if (currentLevel === "districts") {
     distSel.style.display = "none";
   } else {
@@ -215,18 +208,14 @@ function renderAll() {
     .map((u) => `<option value="${u.id}">#${u.rank} · ${u.name}${currentLevel === "blocks" ? ` (${u.district})` : ""} — ${u.score}</option>`)
     .join("");
   const scSel = document.getElementById("scorecard-select");
-  const simSel = document.getElementById("sim-unit-select");
   scSel.innerHTML = optionsHtml;
-  simSel.innerHTML = optionsHtml;
   if (selectedUnitId) {
     scSel.value = selectedUnitId;
-    simSel.value = selectedUnitId;
   }
 
   renderBiharMap();
   renderRankingsTable();
   renderScorecard();
-  renderSimulation();
   renderWorkloadTab();
 }
 
@@ -337,14 +326,13 @@ function renderBiharMap() {
         document.getElementById("filter-district").value = filterState.district;
         renderRankingsTable();
         renderBiharMap();
+        if (filterState.district) switchTab("rankings");
       } else {
         const dObj = distMap.get(dName);
         if (dObj) {
           selectedUnitId = dObj.id;
           document.getElementById("scorecard-select").value = selectedUnitId;
-          document.getElementById("sim-unit-select").value = selectedUnitId;
           renderScorecard();
-          renderSimulation();
           switchTab("scorecard");
         }
       }
@@ -422,11 +410,6 @@ function renderRankingsTable() {
   const tbody = document.getElementById("rankings-tbody");
   tbody.innerHTML = pageRows
     .map((u) => {
-      const flagsHtml = u.diag_flags.length
-        ? u.diag_flags
-            .map((f) => `<span class="flag-chip ${f === "Data Anomaly" ? "flag-anomaly" : ""}">${f}</span>`)
-            .join("")
-        : `<span class="chg-flat">–</span>`;
       const unitSub =
         currentLevel === "blocks"
           ? `<div class="hint-text">${u.district} · #${u.within_dist_rank} in district</div>`
@@ -445,7 +428,6 @@ function renderRankingsTable() {
           </div>
         </td>
         <td><span class="tier-badge tier-${u.tier}-badge">Tier ${u.tier}${capNote}</span></td>
-        <td>${flagsHtml}</td>
         <td><span class="trend-chip trend-${u.trend_90}">${u.trend_90}</span></td>
       </tr>`;
     })
@@ -455,9 +437,7 @@ function renderRankingsTable() {
     tr.addEventListener("click", () => {
       selectedUnitId = tr.dataset.id;
       document.getElementById("scorecard-select").value = selectedUnitId;
-      document.getElementById("sim-unit-select").value = selectedUnitId;
       renderScorecard();
-      renderSimulation();
       switchTab("scorecard");
     });
   });
@@ -492,10 +472,10 @@ function renderScorecard() {
   if (!u) return;
 
   const pillars = [
-    { key: "D", name: "Disposal", weight: "35%", z: u.z_D, actual: `${u.D_raw}%`, expected: `${u.exp_D}%`, note: `${u.X.toLocaleString()} cleared of ${u.W.toLocaleString()} work on desk` },
-    { key: "T", name: "Timeliness", weight: "25%", z: u.z_T, actual: `${u.T_raw}%`, expected: `${u.exp_T}%`, note: `Share of disposed cases served on time` },
-    { key: "P", name: "Pendency", weight: "25%", z: u.z_P, actual: `${u.PB_raw} mo (${u.PA_raw}% old)`, expected: `${u.exp_PB} mo (${u.exp_PA}% old)`, note: `${u.CP.toLocaleString()} pending (${u.AG.toLocaleString()} aged > 30d)` },
-    { key: "Q", name: "Quality", weight: "15%", z: u.z_Q, actual: `${u.Q_raw}% rework`, expected: `${u.exp_Q}% rework`, note: `${u.V.toLocaleString()} reverted or rejected` },
+    { key: "D", name: "Disposal", weight: "35%", z: u.z_D, aboveExpected: u.D_raw >= u.exp_D, actual: `${u.D_raw}%`, expected: `${u.exp_D}%`, note: `${u.X.toLocaleString()} cleared of ${u.W.toLocaleString()} work on desk` },
+    { key: "T", name: "Timeliness", weight: "25%", z: u.z_T, aboveExpected: u.T_raw >= u.exp_T, actual: `${u.T_raw}%`, expected: `${u.exp_T}%`, note: `Share of disposed cases served on time` },
+    { key: "P", name: "Pendency", weight: "25%", z: u.z_P, aboveExpected: u.PB_raw <= u.exp_PB, actual: `${Math.round(u.PB_raw * 30)} days (${u.PA_raw}% old)`, expected: `${Math.round(u.exp_PB * 30)} days (${u.exp_PA}% old)`, note: `${u.CP.toLocaleString()} pending (${u.AG.toLocaleString()} aged > 30d)` },
+    { key: "Q", name: "Quality", weight: "15%", z: u.z_Q, aboveExpected: u.Q_raw <= u.exp_Q, actual: `${u.Q_raw}% rework`, expected: `${u.exp_Q}% rework`, note: `${u.V.toLocaleString()} reverted or rejected` },
   ];
 
   const weakest = [...pillars].sort((a, b) => a.z - b.z)[0];
@@ -578,18 +558,18 @@ function renderScorecard() {
         </div>
       </div>
 
-      <div class="sc-lever ${u.floor_flags.length ? "warn" : ""}">
+      <div class="sc-lever">
         <strong>What Moves the Score Most:</strong> Weakest area is <strong>${weakest.name}</strong>. ${leverText}
-        ${u.floor_flags.length ? `<br/><strong>Alert:</strong> Flagged on <em>${u.floor_flags.join(", ")}</em> — unit is capped at Tier B until resolved.` : ""}
       </div>
 
       <div class="pillar-cards-grid">
         ${pillars
           .map((p) => {
-            const good = p.z >= 0;
+            const good = p.aboveExpected;
             const barPct = Math.max(10, Math.min(100, Math.round(((p.z + 3) / 6) * 100)));
             const barColor = good ? "var(--emerald)" : "var(--rose)";
-            return `<div class="pillar-card">
+            const zSign = p.z >= 0 ? "+" : "";
+            return `<div class="pillar-card" title="Peer z-score: ${zSign}${p.z.toFixed(2)} (0.00 = statewide median margin)">
               <div class="pillar-card-head">
                 <strong>${p.name} (${p.weight})</strong>
                 <span class="pillar-status ${good ? "status-good" : "status-bad"}">${good ? "Above Expected" : "Below Expected"}</span>
@@ -608,10 +588,10 @@ function renderScorecard() {
     <div class="card">
       <div class="card-header">
         <h3>Monthly &amp; Quarterly Performance History — ${u.name}</h3>
-        <p class="card-sub">Case handling volume, disposal rate, WAPI Score, and Rank across all available months and quarters.</p>
+        <p class="card-sub">Case handling volume, disposal rate, WAPI Score, and Rank across all available months and quarters. Click any row to view that period's scorecard.</p>
       </div>
       <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table" id="scorecard-history-table">
           <thead>
             <tr>
               <th>Period</th>
@@ -630,7 +610,7 @@ function renderScorecard() {
                 const rec = WAPI_DATA.periods[pm.id]?.[currentLevel]?.ranked.find((x) => x.id === u.id);
                 if (!rec) return "";
                 const isActive = pm.id === currentPeriodId;
-                return `<tr style="${isActive ? "background:#f0fdfa;font-weight:600;" : ""}">
+                return `<tr data-period-id="${pm.id}" title="Click to view ${pm.label} scorecard" style="cursor:pointer;${isActive ? "background:#f0fdfa;font-weight:600;" : ""}">
                   <td>${pm.label}</td>
                   <td><span class="hint-text" style="text-transform:capitalize;">${pm.type}</span></td>
                   <td>#${rec.rank}</td>
@@ -648,6 +628,17 @@ function renderScorecard() {
     </div>
   `;
 
+  document.querySelectorAll("#scorecard-history-table tbody tr").forEach((tr) => {
+    tr.addEventListener("click", () => {
+      const pid = tr.dataset.periodId;
+      if (!pid || pid === currentPeriodId) return;
+      currentPeriodId = pid;
+      document.getElementById("period-select").value = currentPeriodId;
+      renderAll();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+
   if (currentLevel === "districts") {
     document.querySelectorAll("#district-blocks-table tbody tr").forEach((tr) => {
       tr.addEventListener("click", () => {
@@ -660,188 +651,6 @@ function renderScorecard() {
       });
     });
   }
-}
-
-function renderSimulation() {
-  const levelObj = getLevelObj();
-  const u = levelObj.ranked.find((x) => x.id === selectedUnitId) || levelObj.ranked[0];
-  if (!u) return;
-
-  const container = document.getElementById("simulation-content");
-  container.innerHTML = `
-    <div class="card">
-      <div class="card-header">
-        <h3>30-Day Rolling Window Operational Simulator — ${u.name}</h3>
-        <p class="card-sub">Adjust 30-day counts below to simulate how staffing, inflows, disposals, timeliness, and rework impact WAPI Score and Tier.</p>
-      </div>
-
-      <div class="sim-compare-grid" id="sim-compare-boxes"></div>
-
-      <div class="preset-bar">
-        <span class="hint-text"><strong>Quick Scenarios:</strong></span>
-        <button class="preset-btn" id="preset-clear-25">Clear 25% More Pending</button>
-        <button class="preset-btn" id="preset-timely-90">Hit 90% Timeliness</button>
-        <button class="preset-btn" id="preset-add-staff">+2 Additional Staff</button>
-      </div>
-
-      <div class="sim-grid">
-        <div class="sim-ctrl">
-          <label><span>Opening Pending (O)</span><strong id="sim-o-val">${u.O.toLocaleString()}</strong></label>
-          <input type="range" id="sim-o" min="0" max="${Math.max(100, Math.round(u.O * 2 + 50))}" value="${u.O}" />
-        </div>
-        <div class="sim-ctrl">
-          <label><span>New Applications (R)</span><strong id="sim-r-val">${u.R.toLocaleString()}</strong></label>
-          <input type="range" id="sim-r" min="${Math.max(10, Math.round(u.R * 0.25))}" max="${Math.max(100, Math.round(u.R * 2.5 + 50))}" value="${u.R}" />
-        </div>
-        <div class="sim-ctrl">
-          <label><span>Disposed Cases (X)</span><strong id="sim-x-val">${u.X.toLocaleString()}</strong></label>
-          <input type="range" id="sim-x" min="${Math.max(10, Math.round(u.X * 0.25))}" max="${Math.max(u.W * 2, u.X + 100)}" value="${u.X}" />
-        </div>
-        <div class="sim-ctrl">
-          <label><span>Timely Service Rate (%)</span><strong id="sim-t-val">${u.T_raw}%</strong></label>
-          <input type="range" id="sim-t" min="20" max="100" step="0.5" value="${u.T_raw}" />
-        </div>
-        <div class="sim-ctrl">
-          <label><span>Reverted / Rejected (V)</span><strong id="sim-v-val">${u.V.toLocaleString()}</strong></label>
-          <input type="range" id="sim-v" min="0" max="${Math.max(20, Math.round(u.V * 2 + 20))}" value="${u.V}" />
-        </div>
-        <div class="sim-ctrl">
-          <label><span>In-Position Staff (E)</span><strong id="sim-e-val">${u.E}</strong></label>
-          <input type="range" id="sim-e" min="${Math.max(2, Math.round(u.E * 0.5))}" max="${Math.max(10, Math.round(u.E * 2))}" value="${u.E}" />
-        </div>
-      </div>
-
-      <div class="sim-result" id="sim-result"></div>
-    </div>
-  `;
-
-  const simIds = ["sim-o", "sim-r", "sim-x", "sim-t", "sim-v", "sim-e"];
-  const params = levelObj.model_params;
-  const invLogit = (z) => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
-  const cpCorrection = u.CP - Math.max(0, u.O + u.R - u.X);
-
-  const updateSim = () => {
-    const O_new = Number(document.getElementById("sim-o").value);
-    const R_new = Math.max(1, Number(document.getElementById("sim-r").value));
-    const W_new = O_new + R_new;
-    const X_new = Math.min(W_new, Number(document.getElementById("sim-x").value));
-    const T_pct = Number(document.getElementById("sim-t").value);
-    const V_new = Math.min(X_new, Number(document.getElementById("sim-v").value));
-    const E_new = Math.max(1, Number(document.getElementById("sim-e").value));
-
-    document.getElementById("sim-o-val").textContent = O_new.toLocaleString();
-    document.getElementById("sim-r-val").textContent = R_new.toLocaleString();
-    document.getElementById("sim-x-val").textContent = X_new.toLocaleString();
-    document.getElementById("sim-t-val").textContent = `${T_pct.toFixed(1)}%`;
-    document.getElementById("sim-v-val").textContent = V_new.toLocaleString();
-    document.getElementById("sim-e-val").textContent = E_new;
-
-    const L_new = R_new / E_new;
-    const lnL_new = Math.log(L_new);
-    const CP_new = Math.max(0, W_new - X_new + cpCorrection);
-    const AG_new = Math.max(0, CP_new - R_new);
-
-    const D_new = (X_new / Math.max(1, W_new)) * 100;
-    const PB_new = CP_new / R_new;
-    const PA_new = CP_new > 0 ? (AG_new / CP_new) * 100 : 0;
-    const Q_new = (V_new / Math.max(1, X_new)) * 100;
-
-    const expD_new = invLogit(params.D.b0 + params.D.b1 * lnL_new) * 100;
-    const expT_new = invLogit(params.T.b0 + params.T.b1 * lnL_new) * 100;
-    const expPB_new = Math.max(0, Math.exp(params.PB.b0 + params.PB.b1 * lnL_new) - 1);
-    const expPA_new = invLogit(params.PA.b0 + params.PA.b1 * lnL_new) * 100;
-    const expQ_new = invLogit(params.Q.b0 + params.Q.b1 * lnL_new) * 100;
-
-    const lamD = W_new / (W_new + params.D.kappa);
-    const lamT = X_new / (X_new + params.T.kappa);
-    const lamQ = X_new / (X_new + params.Q.kappa);
-
-    const dZ_D = (((D_new - expD_new) - (u.D_raw - u.exp_D)) / 10.0) * lamD;
-    const dZ_T = (((T_pct - expT_new) - (u.T_raw - u.exp_T)) / 12.0) * lamT;
-    const dZ_P = ((((u.PB_raw - u.exp_PB) - (PB_new - expPB_new)) / 0.6) * 0.5 + (((u.PA_raw - u.exp_PA) - (PA_new - expPA_new)) / 15.0) * 0.5);
-    const dZ_Q = (((u.Q_raw - u.exp_Q) - (Q_new - expQ_new)) / 4.0) * lamQ;
-
-    const zD_s = Math.max(-3, Math.min(3, u.z_D + dZ_D));
-    const zT_s = Math.max(-3, Math.min(3, u.z_T + dZ_T));
-    const zP_s = Math.max(-3, Math.min(3, u.z_P + dZ_P));
-    const zQ_s = Math.max(-3, Math.min(3, u.z_Q + dZ_Q));
-
-    const S_orig = 0.35 * u.z_D + 0.25 * u.z_T + 0.25 * u.z_P + 0.15 * u.z_Q;
-    const S_sim = 0.35 * zD_s + 0.25 * zT_s + 0.25 * zP_s + 0.15 * zQ_s;
-    const s_std = levelObj.validation.S_std || 1.0;
-    const score_sim = Math.max(0, Math.min(100, u.score + (15.0 * (S_sim - S_orig)) / s_std));
-    const delta = score_sim - u.score;
-
-    const simFlags = [];
-    if (zD_s < -1.5) simFlags.push("Disposal");
-    if (zT_s < -1.5) simFlags.push("Timeliness");
-    if (zP_s < -1.5) simFlags.push("Pendency");
-    if (zQ_s < -1.5) simFlags.push("Quality");
-
-    const approxRank = levelObj.ranked.filter((p) => p.id !== u.id && p.score > score_sim).length + 1;
-    const pct = approxRank / levelObj.ranked.length;
-    let projTier = pct <= 0.25 ? "A" : pct <= 0.5 ? "B" : pct <= 0.75 ? "C" : "D";
-    if (projTier === "A" && simFlags.length) projTier = "B";
-
-    document.getElementById("sim-compare-boxes").innerHTML = `
-      <div class="sim-box">
-        <div class="kpi-label">Actual 30-Day Baseline</div>
-        <div style="font-size:24px;font-weight:800;color:var(--navy);margin:4px 0;">${u.score.toFixed(1)} <span class="tier-badge tier-${u.tier}-badge">Tier ${u.tier}</span></div>
-        <div class="hint-text">Rank #${u.rank} · L = ${u.L} · W = ${u.W.toLocaleString()} · CP = ${u.CP.toLocaleString()}</div>
-      </div>
-      <div class="sim-box projected">
-        <div class="kpi-label">Simulated 30-Day Outcome</div>
-        <div style="font-size:24px;font-weight:800;color:var(--navy);margin:4px 0;">
-          ${score_sim.toFixed(1)}
-          <span class="tier-badge tier-${projTier}-badge">Tier ${projTier}</span>
-          <span style="font-size:15px;color:${delta >= 0 ? "var(--emerald)" : "var(--rose)"};">(${delta >= 0 ? "+" : ""}${delta.toFixed(1)})</span>
-        </div>
-        <div class="hint-text">Est. Rank ~#${approxRank} · L = ${L_new.toFixed(1)} · W = ${W_new.toLocaleString()} · CP = ${CP_new.toLocaleString()} (${AG_new.toLocaleString()} aged)</div>
-      </div>
-      <div class="sim-box">
-        <div class="kpi-label">Simulated Pillar z-Scores</div>
-        <div style="margin-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px;">
-          <div>Disp (z<sub>D</sub>): ${fmtZ(zD_s)}</div>
-          <div>Time (z<sub>T</sub>): ${fmtZ(zT_s)}</div>
-          <div>Pend (z<sub>P</sub>): ${fmtZ(zP_s)}</div>
-          <div>Qual (z<sub>Q</sub>): ${fmtZ(zQ_s)}</div>
-        </div>
-      </div>
-    `;
-
-    document.getElementById("sim-result").innerHTML = `
-      <div>
-        <strong>Simulated Raw vs. Expected:</strong>
-        Disposal ${D_new.toFixed(1)}% (exp ${expD_new.toFixed(1)}%) ·
-        Timeliness ${T_pct.toFixed(1)}% (exp ${expT_new.toFixed(1)}%) ·
-        Backlog ${PB_new.toFixed(2)} mo (exp ${expPB_new.toFixed(2)}) ·
-        Rework ${Q_new.toFixed(1)}% (exp ${expQ_new.toFixed(1)}%)
-      </div>
-      <div>
-        ${simFlags.length ? `Floor Flags: <strong>${simFlags.join(", ")}</strong>` : "No Floor-Rule Flags"}
-      </div>
-    `;
-  };
-
-  simIds.forEach((id) => document.getElementById(id).addEventListener("input", updateSim));
-
-  document.getElementById("preset-clear-25").addEventListener("click", () => {
-    const el = document.getElementById("sim-x");
-    const extra = Math.round(u.CP * 0.25);
-    el.value = Math.min(Number(el.max), Number(el.value) + extra);
-    updateSim();
-  });
-  document.getElementById("preset-timely-90").addEventListener("click", () => {
-    document.getElementById("sim-t").value = 90;
-    updateSim();
-  });
-  document.getElementById("preset-add-staff").addEventListener("click", () => {
-    const el = document.getElementById("sim-e");
-    el.value = Math.min(Number(el.max), Number(el.value) + 2);
-    updateSim();
-  });
-
-  updateSim();
 }
 
 function renderWorkloadTab() {
@@ -911,9 +720,7 @@ function renderWorkloadTab() {
     tr.addEventListener("click", () => {
       selectedUnitId = tr.dataset.id;
       document.getElementById("scorecard-select").value = selectedUnitId;
-      document.getElementById("sim-unit-select").value = selectedUnitId;
       renderScorecard();
-      renderSimulation();
       switchTab("scorecard");
     });
   });

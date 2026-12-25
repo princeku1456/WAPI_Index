@@ -538,6 +538,7 @@ body {
 }
 
 .map-card { position: relative; }
+#tab-map .map-box svg { max-height: 620px; margin: 0 auto; display: block; }
 .map-tooltip {
   position: fixed;
   z-index: 100;
