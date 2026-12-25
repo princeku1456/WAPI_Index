@@ -12,7 +12,7 @@
       <div class="brand">
         <div class="brand-emblem">WAPI</div>
         <div>
-          <h1>Workload-Adjusted Performance Index <span class="badge-open">Open Demo · No Login</span></h1>
+          <h1>Workload-Adjusted Performance Index</h1>
           <p class="subtitle">Revenue &amp; Land Reforms Department, Bihar &middot; <span id="active-window-label">Monthly Window: 2026-10-27 to 2026-11-30</span></p>
         </div>
       </div>
@@ -36,47 +36,52 @@
 
   <nav class="flow-nav" aria-label="Portal Workflow">
     <div class="flow-nav-inner">
-      <button class="flow-tab active" data-tab="map">
-        <span class="step-num">1</span> Bihar Map
-      </button>
-      <button class="flow-tab" data-tab="rankings">
-        <span class="step-num">2</span> Rankings
-      </button>
-      <button class="flow-tab" data-tab="scorecard">
-        <span class="step-num">3</span> Unit Scorecard
-      </button>
-      <button class="flow-tab" data-tab="workload">
-        <span class="step-num">4</span> Workload &amp; Fairness
-      </button>
+      <button class="flow-tab active" data-tab="map">Bihar Map</button>
+      <button class="flow-tab" data-tab="rankings">Rankings</button>
+      <button class="flow-tab" data-tab="scorecard">Unit Scorecard</button>
+      <button class="flow-tab" data-tab="workload">Workload &amp; Fairness</button>
     </div>
   </nav>
 
   <main class="container">
-    <!-- TAB 2: RANKINGS -->
-    <section id="tab-rankings" class="tab-panel">
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-label">Units Ranked</div>
-          <div class="kpi-value" id="kpi-total">–</div>
-          <div class="kpi-sub" id="kpi-total-sub">Active &ge; 30 cases</div>
+    <!-- TAB 1: BIHAR MAP (LANDING) -->
+    <section id="tab-map" class="tab-panel active">
+      <div class="landing-grid">
+        <div class="card map-card">
+          <div class="card-header map-header">
+            <div>
+              <h3>Bihar District Map</h3>
+              <p class="card-sub" id="map-sub">Click a district to view</p>
+            </div>
+            <div class="map-header-controls">
+              <select id="map-unit-jump" class="select-ctrl" aria-label="Jump to Unit Scorecard">
+                <option value="">Jump to Unit...</option>
+              </select>
+              <select id="map-metric" class="select-ctrl" aria-label="Map Color Metric">
+                <option value="tier">Tier (A–D)</option>
+                <option value="score">WAPI Score</option>
+                <option value="L">Workload (L)</option>
+              </select>
+            </div>
+          </div>
+          <div id="bihar-map-container" class="map-box"></div>
+          <div id="map-tooltip" class="map-tooltip" hidden></div>
+          <div id="map-touch-summary" class="map-touch-summary" hidden></div>
+          <div class="map-footer" id="map-legend"></div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Tier A (Top Performers)</div>
-          <div class="kpi-value text-emerald" id="kpi-tier-a">–</div>
-          <div class="kpi-sub">Top 25% with no floor flags</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Needs Attention (Flagged)</div>
-          <div class="kpi-value text-amber" id="kpi-flagged">–</div>
-          <div class="kpi-sub">Capped at Tier B max</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Typical Workload</div>
-          <div class="kpi-value" id="kpi-median-l">–</div>
-          <div class="kpi-sub">Median new cases / staff (30d)</div>
+
+        <div class="card snapshot-card">
+          <div class="card-header">
+            <h3>Statewide Snapshot</h3>
+            <p class="card-sub" id="snapshot-sub">Top &amp; bottom performers — click any unit to open Scorecard</p>
+          </div>
+          <div id="map-snapshot" class="snapshot-body"></div>
         </div>
       </div>
+    </section>
 
+    <!-- TAB 2: RANKINGS -->
+    <section id="tab-rankings" class="tab-panel">
       <div class="card">
         <div class="toolbar">
             <div class="toolbar-left">
@@ -92,7 +97,7 @@
               </select>
               <label class="checkbox-ctrl">
                 <input type="checkbox" id="filter-flagged" />
-                <span>Flagged Only</span>
+                <span>Capped at Tier B</span>
               </label>
             </div>
             <div class="tier-pills" role="group" aria-label="Filter by Tier">
@@ -123,26 +128,6 @@
             <span id="table-showing">Showing 0 units</span>
             <div id="table-pagination" class="pagination-bar"></div>
           </div>
-      </div>
-    </section>
-
-    <!-- TAB 1: BIHAR MAP (LANDING) -->
-    <section id="tab-map" class="tab-panel active">
-      <div class="card map-card">
-        <div class="card-header map-header">
-          <div>
-            <h3>Bihar District Map</h3>
-            <p class="card-sub" id="map-sub">Click a district to filter</p>
-          </div>
-          <select id="map-metric" class="select-ctrl">
-            <option value="tier">Tier (A–D)</option>
-            <option value="score">WAPI Score</option>
-            <option value="L">Workload (L)</option>
-          </select>
-        </div>
-        <div id="bihar-map-container" class="map-box"></div>
-        <div id="map-tooltip" class="map-tooltip" hidden></div>
-        <div class="map-footer" id="map-legend"></div>
       </div>
     </section>
 

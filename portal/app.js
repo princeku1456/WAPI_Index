@@ -142,6 +142,15 @@ function bindEvents() {
     renderScorecard();
   });
 
+  document.getElementById("map-unit-jump").addEventListener("change", (e) => {
+    if (!e.target.value) return;
+    selectedUnitId = e.target.value;
+    document.getElementById("scorecard-select").value = selectedUnitId;
+    renderScorecard();
+    switchTab("scorecard");
+    e.target.value = "";
+  });
+
   document.getElementById("workload-search").addEventListener("input", (e) => {
     filterState.workloadSearch = e.target.value.trim().toLowerCase();
     renderWorkloadTab();
@@ -176,24 +185,7 @@ function renderAll() {
     selectedUnitId = units[0]?.id || null;
   }
 
-  document.getElementById("kpi-total").textContent = units.length;
-  document.getElementById("kpi-total-sub").textContent =
-    currentLevel === "blocks" ? "Circles / Anchals (≥ 30 cases)" : "All 38 Bihar Districts";
-  document.getElementById("kpi-tier-a").textContent = units.filter((u) => u.tier === "A").length;
-  document.getElementById("kpi-flagged").textContent = units.filter((u) => u.floor_flags.length > 0).length;
-  document.getElementById("kpi-median-l").textContent = levelObj.validation.median_L;
-
   const distSel = document.getElementById("filter-district");
-  document.querySelectorAll("#scorecard-history-table tbody tr").forEach((tr) => {
-    tr.addEventListener("click", () => {
-      const pid = tr.dataset.periodId;
-      if (!pid || pid === currentPeriodId) return;
-      currentPeriodId = pid;
-      document.getElementById("period-select").value = currentPeriodId;
-      renderAll();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-  });
 
   if (currentLevel === "districts") {
     distSel.style.display = "none";
@@ -213,33 +205,44 @@ function renderAll() {
     scSel.value = selectedUnitId;
   }
 
+  const jumpSel = document.getElementById("map-unit-jump");
+  if (jumpSel) {
+    jumpSel.innerHTML = `<option value="">Jump to Unit...</option>` + optionsHtml;
+  }
+
   renderBiharMap();
+  renderMapSnapshot();
   renderRankingsTable();
   renderScorecard();
   renderWorkloadTab();
 }
 
-function scoreToColor(score) {
-  if (score >= 60) return "#0d8a53";
-  if (score >= 50) return "#2ea06e";
-  if (score >= 42) return "#3b82f6";
-  if (score >= 34) return "#d97706";
-  return "#be123c";
+function ratioToGradient(ratio) {
+  const t = Math.min(1, Math.max(0, ratio));
+  const r = t < 0.5 ? Math.round(219 + (37 - 219) * (t * 2)) : Math.round(37 + (30 - 37) * ((t - 0.5) * 2));
+  const g = t < 0.5 ? Math.round(234 + (99 - 234) * (t * 2)) : Math.round(99 + (58 - 99) * ((t - 0.5) * 2));
+  const b = t < 0.5 ? Math.round(254 + (235 - 254) * (t * 2)) : Math.round(235 + (138 - 235) * ((t - 0.5) * 2));
+  return `rgb(${r},${g},${b})`;
 }
 
-function workloadToColor(L, maxL) {
-  const ratio = Math.min(1, Math.max(0, L / Math.max(1, maxL)));
-  const r = Math.round(219 - ratio * 185);
-  const g = Math.round(234 - ratio * 145);
-  const b = Math.round(254 - ratio * 65);
-  return `rgb(${r},${g},${b})`;
+function scoreToColor(score, minScore, maxScore) {
+  return ratioToGradient((score - minScore) / Math.max(1, maxScore - minScore));
+}
+
+function workloadToColor(L, minL, maxL) {
+  return ratioToGradient((L - minL) / Math.max(1, maxL - minL));
 }
 
 function renderBiharMap() {
   if (!BIHAR_GEO || !WAPI_DATA) return;
   const distRanked = getPeriodObj().districts.ranked;
   const distMap = new Map(distRanked.map((d) => [d.name, d]));
-  const maxL = Math.max(...distRanked.map((d) => d.L), 1);
+  const scores = distRanked.map((d) => d.score);
+  const minScore = Math.min(...scores);
+  const maxScore = Math.max(...scores);
+  const loads = distRanked.map((d) => d.L);
+  const minL = Math.min(...loads);
+  const maxL = Math.max(...loads, 1);
 
   const cosLat = Math.cos((25.6 * Math.PI) / 180);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -259,7 +262,7 @@ function renderBiharMap() {
     else if (g.type === "MultiPolygon") g.coordinates.forEach((p) => p.forEach(scanRing));
   }
 
-  const W = 380, H = 290, pad = 10;
+  const W = 760, H = 580, pad = 20;
   const scale = Math.min((W - 2 * pad) / (maxX - minX), (H - 2 * pad) / (maxY - minY));
   const offX = (W - (maxX - minX) * scale) / 2;
   const offY = (H - (maxY - minY) * scale) / 2;
@@ -273,6 +276,29 @@ function renderBiharMap() {
       })
       .join("") + "Z";
 
+  const ringCentroid = (ring) => {
+    let area = 0, cx = 0, cy = 0;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [lon1, lat1] = ring[j];
+      const [lon2, lat2] = ring[i];
+      const x1 = offX + (lon1 * cosLat - minX) * scale;
+      const y1 = offY + (-lat1 - minY) * scale;
+      const x2 = offX + (lon2 * cosLat - minX) * scale;
+      const y2 = offY + (-lat2 - minY) * scale;
+      const f = x1 * y2 - x2 * y1;
+      area += f;
+      cx += (x1 + x2) * f;
+      cy += (y1 + y2) * f;
+    }
+    if (Math.abs(area) < 1e-6) {
+      const [lon0, lat0] = ring[0];
+      return [offX + (lon0 * cosLat - minX) * scale, offY + (-lat0 - minY) * scale, 0];
+    }
+    area *= 0.5;
+    return [cx / (6 * area), cy / (6 * area), Math.abs(area)];
+  };
+
+  const labels = [];
   const paths = BIHAR_GEO.features
     .map((ft) => {
       const dName = ft.properties.district_clean;
@@ -280,8 +306,8 @@ function renderBiharMap() {
       let fill = "#cbd5e1";
       if (dObj) {
         if (mapMetric === "tier") fill = TIER_COLORS[dObj.tier] || "#64748b";
-        else if (mapMetric === "score") fill = scoreToColor(dObj.score);
-        else fill = workloadToColor(dObj.L, maxL);
+        else if (mapMetric === "score") fill = scoreToColor(dObj.score, minScore, maxScore);
+        else fill = workloadToColor(dObj.L, minL, maxL);
       }
       const isSelected = filterState.district === dName;
       const g = ft.geometry;
@@ -289,10 +315,20 @@ function renderBiharMap() {
         g.type === "Polygon"
           ? g.coordinates.map(ringToPath).join(" ")
           : g.coordinates.map((p) => p.map(ringToPath).join(" ")).join(" ");
+
+      const outerRings = g.type === "Polygon" ? [g.coordinates[0]] : g.coordinates.map((p) => p[0]);
+      const best = outerRings.map(ringCentroid).sort((a, b) => b[2] - a[2])[0];
+      if (best) {
+        labels.push(
+          `<text class="map-label" x="${best[0].toFixed(1)}" y="${best[1].toFixed(1)}" text-anchor="middle" dominant-baseline="central">${dName}</text>`
+        );
+      }
+
       const tip = dObj
         ? `${dName} · Rank #${dObj.rank} · Score ${dObj.score} (Tier ${dObj.tier}) · L=${dObj.L}`
         : dName;
-      return `<path class="district-shape ${isSelected ? "selected" : ""}" data-district="${dName}" d="${dPath}" fill="${fill}">
+      const ariaLabel = dObj ? `${dName}, Rank ${dObj.rank}, Score ${dObj.score.toFixed(1)}, Tier ${dObj.tier}` : dName;
+      return `<path class="district-shape ${isSelected ? "selected" : ""}" data-district="${dName}" d="${dPath}" fill="${fill}" tabindex="0" role="button" aria-label="${ariaLabel}">
         <title>${tip}</title>
       </path>`;
     })
@@ -300,7 +336,29 @@ function renderBiharMap() {
 
   const container = document.getElementById("bihar-map-container");
   const tooltip = document.getElementById("map-tooltip");
-  container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">${paths}</svg>`;
+  const touchSummary = document.getElementById("map-touch-summary");
+  container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">${paths}<g pointer-events="none">${labels.join("")}</g></svg>`;
+
+  const handleDistrictSelect = (dName) => {
+    const dObj = distMap.get(dName);
+    if (touchSummary && dObj) {
+      touchSummary.innerHTML = `<strong>${dName}</strong> · Rank #${dObj.rank} · Score: <strong>${dObj.score.toFixed(1)}</strong> (Tier ${dObj.tier}) · Workload L = ${dObj.L}`;
+      touchSummary.hidden = false;
+    }
+    if (currentLevel === "blocks") {
+      filterState.district = filterState.district === dName ? "" : dName;
+      filterState.page = 1;
+      document.getElementById("filter-district").value = filterState.district;
+      renderRankingsTable();
+      renderBiharMap();
+      if (filterState.district) switchTab("rankings");
+    } else if (dObj) {
+      selectedUnitId = dObj.id;
+      document.getElementById("scorecard-select").value = selectedUnitId;
+      renderScorecard();
+      switchTab("scorecard");
+    }
+  };
 
   container.querySelectorAll(".district-shape").forEach((el) => {
     el.addEventListener("mousemove", (e) => {
@@ -318,23 +376,11 @@ function renderBiharMap() {
     el.addEventListener("mouseleave", () => {
       tooltip.hidden = true;
     });
-    el.addEventListener("click", () => {
-      const dName = el.dataset.district;
-      if (currentLevel === "blocks") {
-        filterState.district = filterState.district === dName ? "" : dName;
-        filterState.page = 1;
-        document.getElementById("filter-district").value = filterState.district;
-        renderRankingsTable();
-        renderBiharMap();
-        if (filterState.district) switchTab("rankings");
-      } else {
-        const dObj = distMap.get(dName);
-        if (dObj) {
-          selectedUnitId = dObj.id;
-          document.getElementById("scorecard-select").value = selectedUnitId;
-          renderScorecard();
-          switchTab("scorecard");
-        }
+    el.addEventListener("click", () => handleDistrictSelect(el.dataset.district));
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleDistrictSelect(el.dataset.district);
       }
     });
   });
@@ -343,9 +389,9 @@ function renderBiharMap() {
   sub.textContent =
     currentLevel === "blocks"
       ? filterState.district
-        ? `Filtered to ${filterState.district} (click again to clear)`
-        : "Click a district to filter blocks"
-      : "Click a district to open Scorecard";
+        ? `Showing district averages · Filtered to ${filterState.district}`
+        : "Showing district averages · Click any district to view its blocks"
+      : "Click any district to open its Scorecard";
 
   const legend = document.getElementById("map-legend");
   if (mapMetric === "tier") {
@@ -357,15 +403,61 @@ function renderBiharMap() {
     `;
   } else if (mapMetric === "score") {
     legend.innerHTML = `
-      <span><i class="dot" style="background:#0d8a53"></i> 60+</span>
-      <span><i class="dot" style="background:#2ea06e"></i> 50–60</span>
-      <span><i class="dot" style="background:#3b82f6"></i> 42–50</span>
-      <span><i class="dot" style="background:#d97706"></i> 34–42</span>
-      <span><i class="dot" style="background:#be123c"></i> &lt;34</span>
+      <span>Low (${minScore.toFixed(1)})</span>
+      <span class="legend-grad"></span>
+      <span>High (${maxScore.toFixed(1)})</span>
     `;
   } else {
-    legend.innerHTML = `<span>Light blue = lower L &rarr; Deep blue = higher L (max ${maxL.toFixed(1)})</span>`;
+    legend.innerHTML = `
+      <span>Low (${minL.toFixed(1)})</span>
+      <span class="legend-grad"></span>
+      <span>High (${maxL.toFixed(1)})</span>
+    `;
   }
+}
+
+function renderMapSnapshot() {
+  const container = document.getElementById("map-snapshot");
+  if (!container) return;
+  const units = getLevelObj().ranked;
+  const top5 = units.slice(0, 5);
+  const bottom5 = units.slice(-5).reverse();
+
+  const renderRows = (list) =>
+    list
+      .map(
+        (u) => `<button type="button" class="snapshot-row" data-unit-id="${u.id}">
+          <span class="snapshot-row-left">
+            <span class="snapshot-row-name">#${u.rank} ${u.name}</span>
+            <span class="snapshot-row-sub">${currentLevel === "blocks" ? `${u.district} · ` : ""}L = ${u.L} · Disp ${u.D_raw}%</span>
+          </span>
+          <span class="snapshot-row-right">
+            <span>${u.score.toFixed(1)}</span>
+            <span class="tier-badge tier-${u.tier}-badge">Tier ${u.tier}</span>
+          </span>
+        </button>`
+      )
+      .join("");
+
+  container.innerHTML = `
+    <div>
+      <div class="snapshot-title">Top 5 Performers</div>
+      <div class="snapshot-list">${renderRows(top5)}</div>
+    </div>
+    <div>
+      <div class="snapshot-title">Bottom 5 (Needs Support)</div>
+      <div class="snapshot-list">${renderRows(bottom5)}</div>
+    </div>
+  `;
+
+  container.querySelectorAll(".snapshot-row").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedUnitId = btn.dataset.unitId;
+      document.getElementById("scorecard-select").value = selectedUnitId;
+      renderScorecard();
+      switchTab("scorecard");
+    });
+  });
 }
 
 function fmtZ(z) {
@@ -471,11 +563,18 @@ function renderScorecard() {
   const u = levelObj.ranked.find((x) => x.id === selectedUnitId) || levelObj.ranked[0];
   if (!u) return;
 
+  const dDiff = +(u.D_raw - u.exp_D).toFixed(1);
+  const tDiff = +(u.T_raw - u.exp_T).toFixed(1);
+  const pDaysAct = Math.round(u.PB_raw * 30);
+  const pDaysExp = Math.round(u.exp_PB * 30);
+  const pDiff = pDaysAct - pDaysExp;
+  const qDiff = +(u.Q_raw - u.exp_Q).toFixed(1);
+
   const pillars = [
-    { key: "D", name: "Disposal", weight: "35%", z: u.z_D, aboveExpected: u.D_raw >= u.exp_D, actual: `${u.D_raw}%`, expected: `${u.exp_D}%`, note: `${u.X.toLocaleString()} cleared of ${u.W.toLocaleString()} work on desk` },
-    { key: "T", name: "Timeliness", weight: "25%", z: u.z_T, aboveExpected: u.T_raw >= u.exp_T, actual: `${u.T_raw}%`, expected: `${u.exp_T}%`, note: `Share of disposed cases served on time` },
-    { key: "P", name: "Pendency", weight: "25%", z: u.z_P, aboveExpected: u.PB_raw <= u.exp_PB, actual: `${Math.round(u.PB_raw * 30)} days (${u.PA_raw}% old)`, expected: `${Math.round(u.exp_PB * 30)} days (${u.exp_PA}% old)`, note: `${u.CP.toLocaleString()} pending (${u.AG.toLocaleString()} aged > 30d)` },
-    { key: "Q", name: "Quality", weight: "15%", z: u.z_Q, aboveExpected: u.Q_raw <= u.exp_Q, actual: `${u.Q_raw}% rework`, expected: `${u.exp_Q}% rework`, note: `${u.V.toLocaleString()} reverted or rejected` },
+    { key: "D", name: "Disposal", weight: "35%", z: u.z_D, aboveExpected: u.D_raw >= u.exp_D, actual: `${u.D_raw}%`, expected: `${u.exp_D}%`, diff: `${dDiff >= 0 ? "+" : ""}${dDiff}%`, note: `${u.X.toLocaleString()} cleared of ${u.W.toLocaleString()} work on desk` },
+    { key: "T", name: "Timeliness", weight: "25%", z: u.z_T, aboveExpected: u.T_raw >= u.exp_T, actual: `${u.T_raw}%`, expected: `${u.exp_T}%`, diff: `${tDiff >= 0 ? "+" : ""}${tDiff}%`, note: `Share of disposed cases served on time` },
+    { key: "P", name: "Pendency", weight: "25%", z: u.z_P, aboveExpected: u.PB_raw <= u.exp_PB, actual: `${pDaysAct} days (${u.PA_raw}% old)`, expected: `${pDaysExp} days (${u.exp_PA}% old)`, diff: `${pDiff >= 0 ? "+" : ""}${pDiff}d`, note: `${u.CP.toLocaleString()} pending (${u.AG.toLocaleString()} aged > 30d)` },
+    { key: "Q", name: "Quality", weight: "15%", z: u.z_Q, aboveExpected: u.Q_raw <= u.exp_Q, actual: `${u.Q_raw}% rework`, expected: `${u.exp_Q}% rework`, diff: `${qDiff >= 0 ? "+" : ""}${qDiff}%`, note: `${u.V.toLocaleString()} reverted or rejected` },
   ];
 
   const weakest = [...pillars].sort((a, b) => a.z - b.z)[0];
@@ -559,7 +658,7 @@ function renderScorecard() {
       </div>
 
       <div class="sc-lever">
-        <strong>What Moves the Score Most:</strong> Weakest area is <strong>${weakest.name}</strong>. ${leverText}
+        <strong>What Moves the Score Most:</strong> Weakest vs. peers is <strong>${weakest.name}</strong>. ${leverText}
       </div>
 
       <div class="pillar-cards-grid">
@@ -575,7 +674,7 @@ function renderScorecard() {
                 <span class="pillar-status ${good ? "status-good" : "status-bad"}">${good ? "Above Expected" : "Below Expected"}</span>
               </div>
               <div class="pillar-bar-track"><div class="pillar-bar-fill" style="width:${barPct}%;background:${barColor};"></div></div>
-              <div class="pillar-nums">Actual: <strong>${p.actual}</strong> &middot; Expected: <strong>${p.expected}</strong></div>
+              <div class="pillar-nums">Actual: <strong>${p.actual}</strong> &middot; Expected: <strong>${p.expected}</strong> <span class="pillar-diff ${good ? "good" : "bad"}">(${p.diff})</span></div>
               <div class="hint-text">${p.note}</div>
             </div>`;
           })
@@ -600,6 +699,7 @@ function renderScorecard() {
               <th>WAPI Score</th>
               <th>Tier</th>
               <th>New Cases (R)</th>
+              <th>Total on Desk (W)</th>
               <th>Disposed (X)</th>
               <th>Disposal Rate</th>
             </tr>
@@ -617,6 +717,7 @@ function renderScorecard() {
                   <td><strong>${rec.score.toFixed(1)}</strong></td>
                   <td><span class="tier-badge tier-${rec.tier}-badge">Tier ${rec.tier}</span></td>
                   <td>${rec.R.toLocaleString()}</td>
+                  <td>${rec.W.toLocaleString()}</td>
                   <td>${rec.X.toLocaleString()}</td>
                   <td>${rec.D_raw}%</td>
                 </tr>`;
