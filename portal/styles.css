@@ -229,7 +229,7 @@ body {
 .data-table th.sortable:hover { background: #e2e8f0; }
 .data-table td { padding: 8px 10px; border-bottom: 1px solid #eef2f6; vertical-align: middle; }
 .data-table tbody tr { cursor: pointer; transition: background 0.1s; }
-.data-table tbody tr:hover { background: #f8fafc; }
+.data-table tbody tr:hover { background: #f0fdfa; }
 
 .table-footer {
   padding: 10px 16px;
@@ -403,7 +403,7 @@ body {
   color: var(--muted);
 }
 .district-shape {
-  stroke: #ffffff;
+  stroke: rgba(15, 41, 66, 0.25);
   stroke-width: 1;
   cursor: pointer;
   transition: opacity 0.15s, stroke-width 0.15s;
@@ -715,7 +715,7 @@ body {
   width: 140px;
   height: 10px;
   border-radius: 99px;
-  background: linear-gradient(90deg, #dbeafe 0%, #2563eb 50%, #1e3a8a 100%);
+  background: linear-gradient(90deg, #bfdbfe 0%, #2563eb 50%, #1e3a8a 100%);
   vertical-align: middle;
 }
 

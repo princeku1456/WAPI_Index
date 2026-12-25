@@ -16,9 +16,9 @@ const filterState = {
   workloadSearch: "",
   sortKey: "rank",
   sortDir: "asc",
-  page: 1,
-  pageSize: 25,
+  visibleCount: 40,
 };
+let rankingsTotalFiltered = 0;
 
 const TIER_COLORS = {
   A: "#0d8a53",
@@ -91,26 +91,26 @@ function bindEvents() {
 
   document.getElementById("search-input").addEventListener("input", (e) => {
     filterState.search = e.target.value.trim().toLowerCase();
-    filterState.page = 1;
+    filterState.visibleCount = 40;
     renderRankingsTable();
   });
 
   document.getElementById("filter-district").addEventListener("change", (e) => {
     filterState.district = e.target.value;
-    filterState.page = 1;
+    filterState.visibleCount = 40;
     renderRankingsTable();
     renderBiharMap();
   });
 
   document.getElementById("filter-trend").addEventListener("change", (e) => {
     filterState.trend = e.target.value;
-    filterState.page = 1;
+    filterState.visibleCount = 40;
     renderRankingsTable();
   });
 
   document.getElementById("filter-flagged").addEventListener("change", (e) => {
     filterState.flaggedOnly = e.target.checked;
-    filterState.page = 1;
+    filterState.visibleCount = 40;
     renderRankingsTable();
   });
 
@@ -119,7 +119,7 @@ function bindEvents() {
       document.querySelectorAll(".tier-pill").forEach((p) => p.classList.remove("active"));
       pill.classList.add("active");
       filterState.tier = pill.dataset.tier;
-      filterState.page = 1;
+      filterState.visibleCount = 40;
       renderRankingsTable();
     });
   });
@@ -155,6 +155,24 @@ function bindEvents() {
     filterState.workloadSearch = e.target.value.trim().toLowerCase();
     renderWorkloadTab();
   });
+
+  const sentinel = document.getElementById("table-pagination");
+  if (sentinel && "IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (
+          entries[0].isIntersecting &&
+          currentTab === "rankings" &&
+          filterState.visibleCount < rankingsTotalFiltered
+        ) {
+          filterState.visibleCount += 40;
+          renderRankingsTable();
+        }
+      },
+      { rootMargin: "200px" }
+    );
+    observer.observe(sentinel);
+  }
 }
 
 function switchTab(tabName) {
@@ -219,8 +237,8 @@ function renderAll() {
 
 function ratioToGradient(ratio) {
   const t = Math.min(1, Math.max(0, ratio));
-  const r = t < 0.5 ? Math.round(219 + (37 - 219) * (t * 2)) : Math.round(37 + (30 - 37) * ((t - 0.5) * 2));
-  const g = t < 0.5 ? Math.round(234 + (99 - 234) * (t * 2)) : Math.round(99 + (58 - 99) * ((t - 0.5) * 2));
+  const r = t < 0.5 ? Math.round(191 + (37 - 191) * (t * 2)) : Math.round(37 + (30 - 37) * ((t - 0.5) * 2));
+  const g = t < 0.5 ? Math.round(219 + (99 - 219) * (t * 2)) : Math.round(99 + (58 - 99) * ((t - 0.5) * 2));
   const b = t < 0.5 ? Math.round(254 + (235 - 254) * (t * 2)) : Math.round(235 + (138 - 235) * ((t - 0.5) * 2));
   return `rgb(${r},${g},${b})`;
 }
@@ -347,7 +365,7 @@ function renderBiharMap() {
     }
     if (currentLevel === "blocks") {
       filterState.district = filterState.district === dName ? "" : dName;
-      filterState.page = 1;
+      filterState.visibleCount = 40;
       document.getElementById("filter-district").value = filterState.district;
       renderRankingsTable();
       renderBiharMap();
@@ -494,10 +512,8 @@ function renderRankingsTable() {
   });
 
   const totalFiltered = filtered.length;
-  const totalPages = Math.max(1, Math.ceil(totalFiltered / filterState.pageSize));
-  if (filterState.page > totalPages) filterState.page = totalPages;
-  const startIdx = (filterState.page - 1) * filterState.pageSize;
-  const pageRows = filtered.slice(startIdx, startIdx + filterState.pageSize);
+  rankingsTotalFiltered = totalFiltered;
+  const pageRows = filtered.slice(0, filterState.visibleCount);
 
   const tbody = document.getElementById("rankings-tbody");
   tbody.innerHTML = pageRows
@@ -534,25 +550,19 @@ function renderRankingsTable() {
     });
   });
 
-  const endIdx = Math.min(startIdx + pageRows.length, totalFiltered);
   document.getElementById("table-showing").textContent =
-    totalFiltered === 0 ? "No matching units" : `Showing ${startIdx + 1}–${endIdx} of ${totalFiltered} units`;
+    totalFiltered === 0 ? "No matching units" : `Showing ${pageRows.length} of ${totalFiltered} units`;
 
   const pagBar = document.getElementById("table-pagination");
-  if (totalPages <= 1) {
+  if (pageRows.length >= totalFiltered) {
     pagBar.innerHTML = `<span class="hint-text">Click any row to view Scorecard</span>`;
   } else {
     pagBar.innerHTML = `
-      <button class="page-btn" id="pg-prev" ${filterState.page <= 1 ? "disabled" : ""}>&larr; Prev</button>
-      <span class="hint-text">Page ${filterState.page} / ${totalPages}</span>
-      <button class="page-btn" id="pg-next" ${filterState.page >= totalPages ? "disabled" : ""}>Next &rarr;</button>
+      <span class="hint-text">Scroll down for more (${totalFiltered - pageRows.length} remaining)</span>
+      <button class="page-btn" id="btn-load-more">Load More</button>
     `;
-    document.getElementById("pg-prev")?.addEventListener("click", () => {
-      filterState.page = Math.max(1, filterState.page - 1);
-      renderRankingsTable();
-    });
-    document.getElementById("pg-next")?.addEventListener("click", () => {
-      filterState.page = Math.min(totalPages, filterState.page + 1);
+    document.getElementById("btn-load-more")?.addEventListener("click", () => {
+      filterState.visibleCount += 40;
       renderRankingsTable();
     });
   }
