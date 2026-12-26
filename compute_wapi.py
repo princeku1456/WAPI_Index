@@ -12,6 +12,8 @@ import math
 import statistics
 from collections import defaultdict
 
+from datetime import date
+
 TREND_START = "2026-08-31"
 WEIGHTS = {"D": 0.35, "T": 0.25, "P": 0.25, "Q": 0.15}
 
@@ -164,7 +166,7 @@ def compute_window_flows(daily_map, dist, circ, window_dates, use_co_pend=True):
 
     end_arr = daily_map.get((dist, circ, last_d), [0.0] * 6)
     tsr = max(0.0, min(1.0, (end_arr[5] / end_arr[1]) if end_arr[1] > 0 else 0.0))
-    return {"O": O, "CP": CP, "R": R, "X": X, "C": X * tsr, "V": min(V, X), "anomaly": anomaly}
+    return {"O": O, "CP": CP, "R": R, "X": X, "C": X * tsr, "V": V, "anomaly": anomaly}
 
 
 def logit(p: float) -> float:
@@ -189,58 +191,74 @@ def weighted_ols(xs, ys, ws):
 
 
 def fit_mixed_effects(xs, ys, ws, groups):
+    """Weighted random-intercept mixed-effects model with centered group effects."""
     unique_groups = set(groups)
     if len(unique_groups) <= 1:
         b0, b1 = weighted_ols(xs, ys, ws)
         return b0, b1, {g: 0.0 for g in unique_groups}
-    b0, b1 = weighted_ols(xs, ys, ws)
+
+    # Normalize weights to mean 1.0 so sigma2 and group weights stay on a consistent scale
+    sw = sum(ws)
+    n_obs = len(ws)
+    w_norm = [w * n_obs / sw for w in ws] if sw > 0 else [1.0] * n_obs
+
+    b0, b1 = weighted_ols(xs, ys, w_norm)
     u_map = {g: 0.0 for g in unique_groups}
     for _ in range(12):
         y_adj = [y - u_map[g] for y, g in zip(ys, groups)]
-        b0, b1 = weighted_ols(xs, y_adj, ws)
+        b0, b1 = weighted_ols(xs, y_adj, w_norm)
         resids = [y - (b0 + b1 * x) for x, y in zip(xs, ys)]
         grp_res = defaultdict(list)
-        for r, g in zip(resids, groups):
-            grp_res[g].append(r)
+        for r, w, g in zip(resids, w_norm, groups):
+            grp_res[g].append((r, w))
+
         within_ss = 0.0
         grp_means = {}
-        for g, rlist in grp_res.items():
-            gm = sum(rlist) / len(rlist)
+        grp_wsums = {}
+        for g, rw_list in grp_res.items():
+            wg = sum(w for _, w in rw_list)
+            gm = sum(w * r for r, w in rw_list) / wg if wg > 0 else 0.0
             grp_means[g] = gm
-            within_ss += sum((r - gm) ** 2 for r in rlist)
+            grp_wsums[g] = wg
+            within_ss += sum(w * (r - gm) ** 2 for r, w in rw_list)
+
         sigma2 = within_ss / max(1, len(resids) - len(unique_groups))
-        mean_vals = list(grp_means.values())
-        gm_all = sum(mean_vals) / len(mean_vals)
-        between_var = sum((m - gm_all) ** 2 for m in mean_vals) / max(1, len(mean_vals) - 1)
-        tau2 = max(1e-6, between_var - sigma2 / (len(resids) / len(unique_groups)))
-        for g, rlist in grp_res.items():
-            u_map[g] = (tau2 / (tau2 + sigma2 / len(rlist))) * grp_means[g]
+        total_gw = sum(grp_wsums.values())
+        gm_all = sum(grp_wsums[g] * grp_means[g] for g in grp_means) / total_gw if total_gw > 0 else 0.0
+        between_var = sum((m - gm_all) ** 2 for m in grp_means.values()) / max(1, len(grp_means) - 1)
+        mean_wg = total_gw / len(unique_groups) if unique_groups else 1.0
+        tau2 = max(1e-6, between_var - sigma2 / max(1e-6, mean_wg))
+        for g, gm in grp_means.items():
+            wg = grp_wsums[g]
+            u_map[g] = (tau2 / (tau2 + sigma2 / max(1e-6, wg))) * gm
+
+        # Center random effects around 0 so fixed intercept b0 remains unbiased
+        u_mean = sum(grp_wsums[g] * u_map[g] for g in u_map) / total_gw if total_gw > 0 else 0.0
+        for g in u_map:
+            u_map[g] -= u_mean
+
     return b0, b1, u_map
 
 
-def estimate_kappa(raw_gaps, volumes, m_rate, is_rate=True):
+def estimate_tau2(raw_gaps, samp_vars):
+    """DerSimonian-Laird style method-of-moments estimator for between-unit variance tau^2."""
     n_units = len(raw_gaps)
     if n_units < 3:
-        return 50.0
-    xs = [1.0 / max(1.0, v) for v in volumes]
-    ys = [r * r for r in raw_gaps]
-    mx, my = sum(xs) / n_units, sum(ys) / n_units
-    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
-    den = sum((x - mx) ** 2 for x in xs)
-    s2 = num / den if den > 1e-12 else 0.0
-    tau2 = my - s2 * mx
-    if tau2 <= 1e-6:
-        var_r = statistics.variance(raw_gaps) if n_units > 1 else 0.0
-        m_clamped = max(0.05, min(0.95, m_rate))
-        s2_theo = (1.0 / (m_clamped * (1.0 - m_clamped))) if is_rate else 0.25
-        mean_noise = sum(s2_theo / max(1.0, v) for v in volumes) / n_units
-        kappa = s2_theo / max(1e-4, var_r - mean_noise)
-    else:
-        if s2 <= 0:
-            m_clamped = max(0.05, min(0.95, m_rate))
-            s2 = (1.0 / (m_clamped * (1.0 - m_clamped))) if is_rate else 0.25
-        kappa = s2 / tau2
-    return max(5.0, min(500.0, kappa))
+        return 0.05
+    ws = [1.0 / max(1e-6, sv) for sv in samp_vars]
+    sw = sum(ws)
+    sw2 = sum(w * w for w in ws)
+    q_stat = sum(w * (r * r) for w, r in zip(ws, raw_gaps))
+    denom = sw - (sw2 / sw if sw > 0 else 0.0)
+    if denom <= 1e-12:
+        return max(1e-4, statistics.variance(raw_gaps) - sum(samp_vars) / n_units)
+    tau2 = (q_stat - max(1, n_units - 2)) / denom
+    if tau2 <= 1e-4:
+        # Unweighted moment fallback if weighted Q is below degrees of freedom
+        mean_r2 = sum(r * r for r in raw_gaps) / n_units
+        mean_sv = sum(samp_vars) / n_units
+        tau2 = mean_r2 - mean_sv
+    return max(1e-4, tau2)
 
 
 def robust_z(values, invert=False):
@@ -264,18 +282,25 @@ def run_wapi_for_level(units, is_block_level=True):
     ranked_pool = [u for u in units if u["W"] >= 30 and u["E"] > 0]
     for u in ranked_pool:
         R_eff, X_eff, CP_eff = max(1.0, u["R"]), max(1.0, u["X"]), max(1.0, u["CP"])
+        R_m_eff = max(1.0, u.get("R_monthly", R_eff))
+        QV_eff = max(1.0, u["X"] + u["V"])
+        u["QV"] = QV_eff
         u["L"] = R_eff / u["E"]
         u["lnL"] = math.log(u["L"])
         u["D_raw"] = (u["X"] / u["W"]) * 100.0
         u["T_raw"] = (u["C"] / X_eff) * 100.0
-        u["PB_raw"] = u["CP"] / max(1.0, u.get("R_monthly", R_eff))
+        u["PB_raw"] = u["CP"] / R_m_eff
         u["PA_raw"] = (u["AG"] / CP_eff) * 100.0 if u["CP"] > 0 else 0.0
-        u["Q_raw"] = (u["V"] / X_eff) * 100.0
+        u["Q_raw"] = (u["V"] / QV_eff) * 100.0
 
-        u["pD_c"] = (u["X"] + 0.5) / (u["W"] + 1.0)
-        u["pT_c"] = (u["C"] + 0.5) / (X_eff + 1.0)
-        u["pPA_c"] = (u["AG"] + 0.5) / (CP_eff + 1.0)
-        u["pQ_c"] = (u["V"] + 0.5) / (X_eff + 1.0)
+        X_bounded = min(u["X"], u["W"])
+        C_bounded = min(u["C"], X_eff)
+        AG_bounded = min(u["AG"], CP_eff)
+        V_bounded = min(u["V"], QV_eff)
+        u["pD_c"] = (X_bounded + 0.5) / (u["W"] + 1.0)
+        u["pT_c"] = (C_bounded + 0.5) / (X_eff + 1.0)
+        u["pPA_c"] = (AG_bounded + 0.5) / (CP_eff + 1.0)
+        u["pQ_c"] = (V_bounded + 0.5) / (QV_eff + 1.0)
 
         u["g_D"] = logit(u["pD_c"])
         u["g_T"] = logit(u["pT_c"])
@@ -286,9 +311,9 @@ def run_wapi_for_level(units, is_block_level=True):
     indicators = [
         ("D", "g_D", "pD_c", "W", True, False),
         ("T", "g_T", "pT_c", "X", True, False),
-        ("PB", "g_PB", None, "R", False, True),
+        ("PB", "g_PB", None, "R_monthly", False, True),
         ("PA", "g_PA", "pPA_c", "CP", True, True),
-        ("Q", "g_Q", "pQ_c", "X", True, True),
+        ("Q", "g_Q", "pQ_c", "QV", True, True),
     ]
     xs = [u["lnL"] for u in ranked_pool]
     groups = [u["district"] for u in ranked_pool]
@@ -297,7 +322,10 @@ def run_wapi_for_level(units, is_block_level=True):
     for ind, g_key, p_key, vol_key, is_rate, invert_sign in indicators:
         ys = [u[g_key] for u in ranked_pool]
         vols = [max(1.0, u[vol_key]) for u in ranked_pool]
-        ws_raw = [v * u[p_key] * (1.0 - u[p_key]) for v, u in zip(vols, ranked_pool)] if (is_rate and p_key) else list(vols)
+        if is_rate and p_key:
+            ws_raw = [max(1e-6, v * max(1e-6, min(1.0 - 1e-6, u[p_key])) * (1.0 - max(1e-6, min(1.0 - 1e-6, u[p_key])))) for v, u in zip(vols, ranked_pool)]
+        else:
+            ws_raw = list(vols)
         ws_sorted = sorted(ws_raw)
         p95 = ws_sorted[min(len(ws_sorted) - 1, int(0.95 * len(ws_sorted)))]
         ws = [min(w, p95) for w in ws_raw]
@@ -308,26 +336,36 @@ def run_wapi_for_level(units, is_block_level=True):
             b0, b1 = weighted_ols(xs, ys, ws)
 
         raw_gaps = []
-        for u in ranked_pool:
+        samp_vars = []
+        for u, v in zip(ranked_pool, vols):
             g_hat = b0 + b1 * u["lnL"]
             r_i = u[g_key] - g_hat
             raw_gaps.append(r_i)
             u[f"exp_{ind}"] = inv_logit(g_hat) * 100.0 if is_rate else max(0.0, math.exp(g_hat) - 1.0)
+            if is_rate and p_key:
+                p_clamped = max(0.02, min(0.98, u[p_key]))
+                sv = 1.0 / max(1.0, v * p_clamped * (1.0 - p_clamped))
+            else:
+                pb = u["PB_raw"]
+                cp_eff = max(1.0, u["CP"])
+                sv = ((pb / (1.0 + pb)) ** 2) * (1.0 / cp_eff + 1.0 / v)
+            samp_vars.append(max(1e-6, sv))
 
-        m_rate = sum(u[p_key] for u in ranked_pool) / len(ranked_pool) if (is_rate and p_key) else 0.5
-        kappa = estimate_kappa(raw_gaps, vols, m_rate, is_rate=is_rate)
+        tau2 = estimate_tau2(raw_gaps, samp_vars)
         shrunk_gaps = []
-        for u, v, r_i in zip(ranked_pool, vols, raw_gaps):
-            lam = v / (v + kappa)
+        for u, sv, r_i in zip(ranked_pool, samp_vars, raw_gaps):
+            lam = tau2 / (tau2 + sv)
             u[f"lam_{ind}"] = lam
             shrunk_gaps.append(lam * r_i)
 
         for u, z_val in zip(ranked_pool, robust_z(shrunk_gaps, invert=invert_sign)):
             u[f"z_{ind}"] = z_val
-        model_params[ind] = {"b0": round(b0, 4), "b1": round(b1, 4), "kappa": round(kappa, 1)}
+        mean_sv = sum(samp_vars) / len(samp_vars) if samp_vars else 0.0
+        model_params[ind] = {"b0": round(b0, 4), "b1": round(b1, 4), "tau2": round(tau2, 4), "kappa": round(mean_sv / tau2, 2)}
 
-    for u, zp in zip(ranked_pool, robust_z([0.5 * u["z_PB"] + 0.5 * u["z_PA"] for u in ranked_pool])):
-        u["z_P"] = zp
+    # PA is a deterministic truncation of PB, so Pendency relies solely on PB
+    for u in ranked_pool:
+        u["z_P"] = u["z_PB"]
 
     S_vals = []
     for u in ranked_pool:
@@ -410,8 +448,10 @@ def compute_period(pdef, circles_by_dist, halkas_by_circle, p_daily, lp_daily, m
     w_dates = [d for d in all_dates if pdef["start"] <= d <= pdef["end"]]
     age_dates = [d for d in all_dates if pdef.get("age_start", pdef["start"]) <= d <= pdef["end"]]
     is_qtr = pdef["type"] == "quarterly"
+    age_start_str = pdef.get("age_start", pdef["start"])
+    age_days = max(1, (date.fromisoformat(pdef["end"]) - date.fromisoformat(age_start_str)).days)
 
-    def make_unit(dist, circ, use_co_pend):
+    def make_unit(dist, circ, use_co_pend=False):
         fp = compute_window_flows(p_daily, dist, circ, w_dates, use_co_pend)
         flp = compute_window_flows(lp_daily, dist, circ, w_dates, use_co_pend)
         fm = compute_window_flows(m_daily, dist, circ, w_dates, use_co_pend)
@@ -425,12 +465,15 @@ def compute_period(pdef, circles_by_dist, halkas_by_circle, p_daily, lp_daily, m
             ap = compute_window_flows(p_daily, dist, circ, age_dates, use_co_pend)
             alp = compute_window_flows(lp_daily, dist, circ, age_dates, use_co_pend)
             am = compute_window_flows(m_daily, dist, circ, age_dates, use_co_pend)
-            R_30 = ap["R"] + alp["R"] + am["R"]
+            R_age = ap["R"] + alp["R"] + am["R"]
         else:
-            R_30 = R
+            R_age = R
+        # Normalize receipts to a 30-day monthly rate regardless of window length (27-34 days)
+        R_30 = R_age * (30.0 / age_days)
         AG = max(0.0, CP - R_30)
         h_cnt = len(halkas_by_circle[(dist, circ)])
-        E = max(2, round(h_cnt * 0.75) + 2)
+        # 1 Halka Karamchari manages ~3 halkas on average, plus 2 circle-level staff (CO/RO)
+        E = max(2, round(h_cnt / 3.0) + 2)
         pend_idx = 2 if use_co_pend else 3
         cp_90_start = (
             p_daily.get((dist, circ, TREND_START), [0.0]*6)[pend_idx]
@@ -449,7 +492,8 @@ def compute_period(pdef, circles_by_dist, halkas_by_circle, p_daily, lp_daily, m
             "trend_90": t90, "delta_90": round(delta_90),
         }
 
-    block_units = [make_unit(d, c, True) for d in sorted(circles_by_dist) for c in sorted(circles_by_dist[d])]
+    # Unify pending scope (total_pending_cases) across both block and district levels
+    block_units = [make_unit(d, c, False) for d in sorted(circles_by_dist) for c in sorted(circles_by_dist[d])]
     b_ranked, b_params, b_val = run_wapi_for_level(block_units, is_block_level=True)
 
     dist_units = []
