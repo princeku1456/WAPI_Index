@@ -349,14 +349,20 @@ def run_wapi_for_level(units, is_block_level=True):
         u["floor_flags"] = flags
         u["diag_flags"] = flags + ["Data Anomaly"] if u.get("anomaly") else list(flags)
 
+    # First pass: sort by composite score to determine base quartile tiers and apply the Floor Rule
     ranked_pool.sort(key=lambda u: (u["score"], u["z_D"], u["z_T"]), reverse=True)
     n_ranked = len(ranked_pool)
     for idx, u in enumerate(ranked_pool, start=1):
-        u["rank"] = idx
         pct = idx / n_ranked
         base_tier = "A" if pct <= 0.25 else ("B" if pct <= 0.50 else ("C" if pct <= 0.75 else "D"))
         u["tier"] = "B" if (base_tier == "A" and u["floor_flags"]) else base_tier
         u["tier_capped"] = (base_tier == "A" and bool(u["floor_flags"]))
+
+    # Final rank sort: uncapped Tier A units always rank above Floor-Rule-capped Tier B units
+    tier_order = {"A": 4, "B": 3, "C": 2, "D": 1}
+    ranked_pool.sort(key=lambda u: (tier_order[u["tier"]], u["score"], u["z_D"], u["z_T"]), reverse=True)
+    for idx, u in enumerate(ranked_pool, start=1):
+        u["rank"] = idx
 
     by_dist = defaultdict(list)
     for u in ranked_pool:
