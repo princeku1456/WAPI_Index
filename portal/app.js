@@ -8,17 +8,40 @@ let selectedUnitId = null;
 let mapMetric = "tier";
 
 const filterState = {
-  search: "",
-  district: "",
-  tier: "",
-  trend: "",
-  flaggedOnly: false,
   workloadSearch: "",
-  sortKey: "rank",
-  sortDir: "asc",
-  visibleCount: 40,
 };
-let rankingsTotalFiltered = 0;
+
+const RANKING_CONFIGS = {
+  districts: {
+    tabId: "district-rankings",
+    searchId: "dist-search-input",
+    districtSelectId: null,
+    flaggedId: "dist-filter-flagged",
+    panelSelector: "#tab-district-rankings",
+    tableId: "dist-rankings-table",
+    tbodyId: "dist-rankings-tbody",
+    showingId: "dist-table-showing",
+    pagId: "dist-table-pagination",
+    loadMoreId: "dist-btn-load-more",
+  },
+  blocks: {
+    tabId: "block-rankings",
+    searchId: "block-search-input",
+    districtSelectId: "block-filter-district",
+    flaggedId: "block-filter-flagged",
+    panelSelector: "#tab-block-rankings",
+    tableId: "block-rankings-table",
+    tbodyId: "block-rankings-tbody",
+    showingId: "block-table-showing",
+    pagId: "block-table-pagination",
+    loadMoreId: "block-btn-load-more",
+  },
+};
+
+const rankingsState = {
+  districts: { search: "", district: "", tier: "", flaggedOnly: false, sortKey: "rank", sortDir: "asc", visibleCount: 40, totalFiltered: 0 },
+  blocks: { search: "", district: "", tier: "", flaggedOnly: false, sortKey: "rank", sortDir: "asc", visibleCount: 40, totalFiltered: 0 },
+};
 
 const TIER_COLORS = {
   A: "#0d8a53",
@@ -67,19 +90,6 @@ function bindEvents() {
     renderAll();
   });
 
-  document.querySelectorAll(".level-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".level-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      currentLevel = btn.dataset.level;
-      filterState.district = "";
-      filterState.workloadSearch = "";
-      document.getElementById("workload-search").value = "";
-      selectedUnitId = null;
-      renderAll();
-    });
-  });
-
   document.querySelectorAll(".flow-tab").forEach((tab) => {
     tab.addEventListener("click", () => switchTab(tab.dataset.tab));
   });
@@ -89,47 +99,8 @@ function bindEvents() {
     renderBiharMap();
   });
 
-  document.getElementById("search-input").addEventListener("input", (e) => {
-    filterState.search = e.target.value.trim().toLowerCase();
-    filterState.visibleCount = 40;
-    renderRankingsTable();
-  });
-
-  document.getElementById("filter-district").addEventListener("change", (e) => {
-    filterState.district = e.target.value;
-    filterState.visibleCount = 40;
-    renderRankingsTable();
-    renderBiharMap();
-  });
-
-  document.getElementById("filter-flagged").addEventListener("change", (e) => {
-    filterState.flaggedOnly = e.target.checked;
-    filterState.visibleCount = 40;
-    renderRankingsTable();
-  });
-
-  document.querySelectorAll(".tier-pill").forEach((pill) => {
-    pill.addEventListener("click", () => {
-      document.querySelectorAll(".tier-pill").forEach((p) => p.classList.remove("active"));
-      pill.classList.add("active");
-      filterState.tier = pill.dataset.tier;
-      filterState.visibleCount = 40;
-      renderRankingsTable();
-    });
-  });
-
-  document.querySelectorAll("#rankings-table th.sortable").forEach((th) => {
-    th.addEventListener("click", () => {
-      const key = th.dataset.sort;
-      if (filterState.sortKey === key) {
-        filterState.sortDir = filterState.sortDir === "asc" ? "desc" : "asc";
-      } else {
-        filterState.sortKey = key;
-        filterState.sortDir = key === "rank" || key === "name" ? "asc" : "desc";
-      }
-      renderRankingsTable();
-    });
-  });
+  bindRankingsEvents("districts");
+  bindRankingsEvents("blocks");
 
   document.getElementById("scorecard-select").addEventListener("change", (e) => {
     selectedUnitId = e.target.value;
@@ -150,17 +121,72 @@ function bindEvents() {
     renderWorkloadTab();
   });
 
-  const sentinel = document.getElementById("table-pagination");
+  document.querySelectorAll("#workload-level-switch .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const lvl = btn.dataset.level;
+      if (currentLevel === lvl) return;
+      currentLevel = lvl;
+      selectedUnitId = null;
+      renderAll();
+    });
+  });
+}
+
+function bindRankingsEvents(level) {
+  const cfg = RANKING_CONFIGS[level];
+  const st = rankingsState[level];
+
+  document.getElementById(cfg.searchId).addEventListener("input", (e) => {
+    st.search = e.target.value.trim().toLowerCase();
+    st.visibleCount = 40;
+    renderRankingsForLevel(level);
+  });
+
+  if (cfg.districtSelectId) {
+    document.getElementById(cfg.districtSelectId).addEventListener("change", (e) => {
+      st.district = e.target.value;
+      st.visibleCount = 40;
+      renderRankingsForLevel(level);
+      renderBiharMap();
+    });
+  }
+
+  document.getElementById(cfg.flaggedId).addEventListener("change", (e) => {
+    st.flaggedOnly = e.target.checked;
+    st.visibleCount = 40;
+    renderRankingsForLevel(level);
+  });
+
+  document.querySelectorAll(`${cfg.panelSelector} .tier-pill`).forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll(`${cfg.panelSelector} .tier-pill`).forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      st.tier = pill.dataset.tier;
+      st.visibleCount = 40;
+      renderRankingsForLevel(level);
+    });
+  });
+
+  document.querySelectorAll(`#${cfg.tableId} th.sortable`).forEach((th) => {
+    th.addEventListener("click", () => {
+      const key = th.dataset.sort;
+      if (st.sortKey === key) {
+        st.sortDir = st.sortDir === "asc" ? "desc" : "asc";
+      } else {
+        st.sortKey = key;
+        st.sortDir = key === "rank" || key === "name" ? "asc" : "desc";
+      }
+      renderRankingsForLevel(level);
+    });
+  });
+
+  const sentinel = document.getElementById(cfg.pagId);
   if (sentinel && "IntersectionObserver" in window) {
     const observer = new IntersectionObserver(
       (entries) => {
-        if (
-          entries[0].isIntersecting &&
-          currentTab === "rankings" &&
-          filterState.visibleCount < rankingsTotalFiltered
-        ) {
-          filterState.visibleCount += 40;
-          renderRankingsTable();
+        if (entries[0].isIntersecting && currentTab === cfg.tabId && st.visibleCount < st.totalFiltered) {
+          st.visibleCount += 40;
+          renderRankingsForLevel(level);
         }
       },
       { rootMargin: "200px" }
@@ -188,8 +214,6 @@ function renderAll() {
   const pMeta = pObj.meta;
   const typeWord = pMeta.type === "quarterly" ? "Quarterly Window" : "Monthly Window";
   document.getElementById("active-window-label").innerHTML = `${typeWord}: <strong>${pMeta.start} to ${pMeta.end}</strong>`;
-  document.getElementById("count-blocks").textContent = pObj.blocks.ranked.length;
-  document.getElementById("count-districts").textContent = pObj.districts.ranked.length;
 
   const levelObj = getLevelObj();
   const units = levelObj.ranked;
@@ -197,15 +221,18 @@ function renderAll() {
     selectedUnitId = units[0]?.id || null;
   }
 
-  const distSel = document.getElementById("filter-district");
-
-  if (currentLevel === "districts") {
-    distSel.style.display = "none";
-  } else {
-    distSel.style.display = "";
-    const dists = [...new Set(units.map((u) => u.district))].sort();
-    distSel.innerHTML = `<option value="">All Districts (${dists.length})</option>` +
+  const blockDistSel = document.getElementById("block-filter-district");
+  if (blockDistSel) {
+    const blockUnits = pObj.blocks.ranked;
+    const dists = [...new Set(blockUnits.map((u) => u.district))].sort();
+    const prevDist = rankingsState.blocks.district;
+    blockDistSel.innerHTML = `<option value="">All Districts (${dists.length})</option>` +
       dists.map((d) => `<option value="${d}">${d}</option>`).join("");
+    if (prevDist && dists.includes(prevDist)) {
+      blockDistSel.value = prevDist;
+    } else {
+      rankingsState.blocks.district = "";
+    }
   }
 
   const optionsHtml = units
@@ -224,9 +251,13 @@ function renderAll() {
 
   renderBiharMap();
   renderMapSnapshot();
-  renderRankingsTable();
+  renderRankingsForLevel("districts");
+  renderRankingsForLevel("blocks");
   renderScorecard();
   renderWorkloadTab();
+  document.querySelectorAll("#workload-level-switch .seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.level === currentLevel);
+  });
 }
 
 function ratioToGradient(ratio) {
@@ -321,7 +352,7 @@ function renderBiharMap() {
         else if (mapMetric === "score") fill = scoreToColor(dObj.score, minScore, maxScore);
         else fill = workloadToColor(dObj.L, minL, maxL);
       }
-      const isSelected = filterState.district === dName;
+      const isSelected = rankingsState.blocks.district === dName;
       const g = ft.geometry;
       const dPath =
         g.type === "Polygon"
@@ -358,12 +389,12 @@ function renderBiharMap() {
       touchSummary.hidden = false;
     }
     if (currentLevel === "blocks") {
-      filterState.district = filterState.district === dName ? "" : dName;
-      filterState.visibleCount = 40;
-      document.getElementById("filter-district").value = filterState.district;
-      renderRankingsTable();
+      rankingsState.blocks.district = rankingsState.blocks.district === dName ? "" : dName;
+      rankingsState.blocks.visibleCount = 40;
+      document.getElementById("block-filter-district").value = rankingsState.blocks.district;
+      renderRankingsForLevel("blocks");
       renderBiharMap();
-      if (filterState.district) switchTab("rankings");
+      if (rankingsState.blocks.district) switchTab("block-rankings");
     } else if (dObj) {
       selectedUnitId = dObj.id;
       document.getElementById("scorecard-select").value = selectedUnitId;
@@ -400,8 +431,8 @@ function renderBiharMap() {
   const sub = document.getElementById("map-sub");
   sub.textContent =
     currentLevel === "blocks"
-      ? filterState.district
-        ? `Showing district averages · Filtered to ${filterState.district}`
+      ? rankingsState.blocks.district
+        ? `Showing district averages · Filtered to ${rankingsState.blocks.district}`
         : "Showing district averages · Click any district to view its blocks"
       : "Click any district to open its Scorecard";
 
@@ -478,35 +509,49 @@ function fmtZ(z) {
   return `<span class="${cls}">${sign}${z.toFixed(2)}</span>`;
 }
 
-function renderRankingsTable() {
-  const units = getLevelObj().ranked;
+function setLevelAndOpenScorecard(level, unitId) {
+  selectedUnitId = unitId;
+  if (currentLevel !== level) {
+    currentLevel = level;
+    renderAll();
+  }
+  selectedUnitId = unitId;
+  document.getElementById("scorecard-select").value = selectedUnitId;
+  renderScorecard();
+  switchTab("scorecard");
+}
+
+function renderRankingsForLevel(level) {
+  const cfg = RANKING_CONFIGS[level];
+  const st = rankingsState[level];
+  const units = getPeriodObj()[level].ranked;
+
   let filtered = units.filter((u) => {
-    if (filterState.search) {
+    if (st.search) {
       const hay = `${u.name} ${u.district}`.toLowerCase();
-      if (!hay.includes(filterState.search)) return false;
+      if (!hay.includes(st.search)) return false;
     }
-    if (filterState.district && u.district !== filterState.district) return false;
-    if (filterState.tier && u.tier !== filterState.tier) return false;
-    if (filterState.flaggedOnly && u.floor_flags.length === 0) return false;
+    if (st.district && u.district !== st.district) return false;
+    if (st.tier && u.tier !== st.tier) return false;
+    if (st.flaggedOnly && u.floor_flags.length === 0) return false;
     return true;
   });
 
-  const k = filterState.sortKey;
-  const dir = filterState.sortDir === "asc" ? 1 : -1;
+  const k = st.sortKey;
+  const dir = st.sortDir === "asc" ? 1 : -1;
   filtered.sort((a, b) => {
     if (k === "name") return a.name.localeCompare(b.name) * dir;
     return ((a[k] ?? 0) - (b[k] ?? 0)) * dir;
   });
 
-  const totalFiltered = filtered.length;
-  rankingsTotalFiltered = totalFiltered;
-  const pageRows = filtered.slice(0, filterState.visibleCount);
+  st.totalFiltered = filtered.length;
+  const pageRows = filtered.slice(0, st.visibleCount);
 
-  const tbody = document.getElementById("rankings-tbody");
+  const tbody = document.getElementById(cfg.tbodyId);
   tbody.innerHTML = pageRows
     .map((u) => {
       const unitSub =
-        currentLevel === "blocks"
+        level === "blocks"
           ? `<div class="hint-text">${u.district} · #${u.within_dist_rank} in district</div>`
           : `<div class="hint-text">${u.circles} circles · ${u.E} staff</div>`;
       const capNote = u.tier_capped ? ` <span title="Capped from Tier A by Floor Rule">*</span>` : "";
@@ -527,28 +572,24 @@ function renderRankingsTable() {
     .join("");
 
   tbody.querySelectorAll("tr").forEach((tr) => {
-    tr.addEventListener("click", () => {
-      selectedUnitId = tr.dataset.id;
-      document.getElementById("scorecard-select").value = selectedUnitId;
-      renderScorecard();
-      switchTab("scorecard");
-    });
+    tr.addEventListener("click", () => setLevelAndOpenScorecard(level, tr.dataset.id));
   });
 
-  document.getElementById("table-showing").textContent =
-    totalFiltered === 0 ? "No matching units" : `Showing ${pageRows.length} of ${totalFiltered} units`;
+  const unitLabel = level === "districts" ? "districts" : "blocks";
+  document.getElementById(cfg.showingId).textContent =
+    st.totalFiltered === 0 ? `No matching ${unitLabel}` : `Showing ${pageRows.length} of ${st.totalFiltered} ${unitLabel}`;
 
-  const pagBar = document.getElementById("table-pagination");
-  if (pageRows.length >= totalFiltered) {
+  const pagBar = document.getElementById(cfg.pagId);
+  if (pageRows.length >= st.totalFiltered) {
     pagBar.innerHTML = `<span class="hint-text">Click any row to view Scorecard</span>`;
   } else {
     pagBar.innerHTML = `
-      <span class="hint-text">Scroll down for more (${totalFiltered - pageRows.length} remaining)</span>
-      <button class="page-btn" id="btn-load-more">Load More</button>
+      <span class="hint-text">Scroll down for more (${st.totalFiltered - pageRows.length} remaining)</span>
+      <button class="page-btn" id="${cfg.loadMoreId}">Load More</button>
     `;
-    document.getElementById("btn-load-more")?.addEventListener("click", () => {
-      filterState.visibleCount += 40;
-      renderRankingsTable();
+    document.getElementById(cfg.loadMoreId)?.addEventListener("click", () => {
+      st.visibleCount += 40;
+      renderRankingsForLevel(level);
     });
   }
 }
@@ -635,18 +676,33 @@ function renderScorecard() {
         </div>`
       : "";
 
+  const rankShift = u.raw_disposal_rank - u.rank;
+  const shiftCls = rankShift > 0 ? "chg-up" : rankShift < 0 ? "chg-down" : "chg-flat";
+  const shiftLabel = rankShift > 0 ? `&#9650; +${rankShift} ranks` : rankShift < 0 ? `&#9660; ${rankShift} ranks` : "No change";
+
   document.getElementById("scorecard-content").innerHTML = `
     <div class="card">
       <div class="sc-hero">
-        <div class="sc-title">
+        <div class="sc-title-card">
           <h2>${u.name} <span class="tier-badge tier-${u.tier}-badge">Tier ${u.tier}</span></h2>
-          <p>${currentLevel === "blocks" ? `District: <strong>${u.district}</strong> · Within-District Rank: <strong>#${u.within_dist_rank} of ${u.within_dist_total}</strong>` : `All-Bihar District Ranking · ${u.circles} Circles / ${u.halkas} Halkas`}</p>
-          <p>Workload: <strong>${u.L} new cases/staff</strong> (${u.R.toLocaleString()} new cases, ${u.E} staff) · Old Raw Disposal Rank: <strong>#${u.raw_disposal_rank}</strong></p>
+          <p class="sc-meta-row">${currentLevel === "blocks" ? `District: <strong>${u.district}</strong> · Within-District Rank: <strong>#${u.within_dist_rank} of ${u.within_dist_total}</strong>` : `All-Bihar District Ranking · ${u.circles} Circles / ${u.halkas} Halkas`}</p>
+          <p class="sc-meta-row">Workload: <strong>${u.L} new cases/staff</strong> (${u.R.toLocaleString()} new cases, ${u.E} staff)</p>
         </div>
         <div class="sc-score-box">
           <div class="kpi-label">WAPI Composite Score</div>
           <div class="sc-score-big">${u.score.toFixed(1)} <span style="font-size:15px;color:var(--muted);font-weight:500;">/ 100</span></div>
-          <div style="margin-top:4px;">Statewide Rank: <strong>#${u.rank}</strong></div>
+          <div class="sc-rank-compare">
+            <div class="sc-rank-item">
+              <span class="sc-rank-lbl">Old Method (Raw)</span>
+              <strong>#${u.raw_disposal_rank}</strong>
+            </div>
+            <div class="sc-rank-arrow">&rarr;</div>
+            <div class="sc-rank-item">
+              <span class="sc-rank-lbl">New Method (WAPI)</span>
+              <strong>#${u.rank}</strong>
+            </div>
+            <span class="sc-rank-shift ${shiftCls}">${shiftLabel}</span>
+          </div>
         </div>
       </div>
 
@@ -738,7 +794,6 @@ function renderScorecard() {
       tr.addEventListener("click", () => {
         const blockId = tr.dataset.blockId;
         currentLevel = "blocks";
-        document.querySelectorAll(".level-btn").forEach((b) => b.classList.toggle("active", b.dataset.level === "blocks"));
         selectedUnitId = blockId;
         renderAll();
         switchTab("scorecard");

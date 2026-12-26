@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WAPI Demo Portal — Revenue & Land Reforms Department, Bihar</title>
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <header class="topbar">
@@ -22,14 +22,6 @@
           <button class="period-type-btn" data-ptype="quarterly">Quarterly</button>
           <select id="period-select" class="select-period"></select>
         </div>
-        <div class="level-switch" role="group" aria-label="Administrative Level">
-          <button id="btn-level-blocks" class="level-btn active" data-level="blocks">
-            Block / Anchal <span class="count-pill" id="count-blocks">537</span>
-          </button>
-          <button id="btn-level-districts" class="level-btn" data-level="districts">
-            District <span class="count-pill" id="count-districts">38</span>
-          </button>
-        </div>
       </div>
     </div>
   </header>
@@ -37,7 +29,8 @@
   <nav class="flow-nav" aria-label="Portal Workflow">
     <div class="flow-nav-inner">
       <button class="flow-tab active" data-tab="map">Bihar Map</button>
-      <button class="flow-tab" data-tab="rankings">Rankings</button>
+      <button class="flow-tab" data-tab="district-rankings">District Rankings</button>
+      <button class="flow-tab" data-tab="block-rankings">Block Rankings</button>
       <button class="flow-tab" data-tab="scorecard">Unit Scorecard</button>
       <button class="flow-tab" data-tab="workload">Workload &amp; Fairness</button>
     </div>
@@ -80,21 +73,18 @@
       </div>
     </section>
 
-    <!-- TAB 2: RANKINGS -->
-    <section id="tab-rankings" class="tab-panel">
+    <!-- TAB 2: DISTRICT RANKINGS -->
+    <section id="tab-district-rankings" class="tab-panel">
       <div class="card">
         <div class="toolbar">
             <div class="toolbar-left">
-              <input type="search" id="search-input" class="input-search" placeholder="Search unit or district..." />
-              <select id="filter-district" class="select-ctrl">
-                <option value="">All Districts</option>
-              </select>
+              <input type="search" id="dist-search-input" class="input-search" placeholder="Search district..." />
               <label class="checkbox-ctrl">
-                <input type="checkbox" id="filter-flagged" />
+                <input type="checkbox" id="dist-filter-flagged" />
                 <span>Capped at Tier B</span>
               </label>
             </div>
-            <div class="tier-pills" role="group" aria-label="Filter by Tier">
+            <div class="tier-pills" role="group" aria-label="Filter District by Tier">
               <button class="tier-pill active" data-tier="">All</button>
               <button class="tier-pill tier-A" data-tier="A">Tier A</button>
               <button class="tier-pill tier-B" data-tier="B">Tier B</button>
@@ -104,21 +94,64 @@
           </div>
 
           <div class="table-wrap">
-            <table class="data-table" id="rankings-table">
+            <table class="data-table" id="dist-rankings-table">
               <thead>
                 <tr>
                   <th class="sortable" data-sort="rank">Rank</th>
-                  <th class="sortable" data-sort="name">Unit</th>
+                  <th class="sortable" data-sort="name">District</th>
                   <th class="sortable" data-sort="score">WAPI Score</th>
                   <th>Tier</th>
                 </tr>
               </thead>
-              <tbody id="rankings-tbody"></tbody>
+              <tbody id="dist-rankings-tbody"></tbody>
             </table>
           </div>
           <div class="table-footer">
-            <span id="table-showing">Showing 0 units</span>
-            <div id="table-pagination" class="pagination-bar"></div>
+            <span id="dist-table-showing">Showing 0 districts</span>
+            <div id="dist-table-pagination" class="pagination-bar"></div>
+          </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: BLOCK RANKINGS -->
+    <section id="tab-block-rankings" class="tab-panel">
+      <div class="card">
+        <div class="toolbar">
+            <div class="toolbar-left">
+              <input type="search" id="block-search-input" class="input-search" placeholder="Search block or district..." />
+              <select id="block-filter-district" class="select-ctrl">
+                <option value="">All Districts</option>
+              </select>
+              <label class="checkbox-ctrl">
+                <input type="checkbox" id="block-filter-flagged" />
+                <span>Capped at Tier B</span>
+              </label>
+            </div>
+            <div class="tier-pills" role="group" aria-label="Filter Block by Tier">
+              <button class="tier-pill active" data-tier="">All</button>
+              <button class="tier-pill tier-A" data-tier="A">Tier A</button>
+              <button class="tier-pill tier-B" data-tier="B">Tier B</button>
+              <button class="tier-pill tier-C" data-tier="C">Tier C</button>
+              <button class="tier-pill tier-D" data-tier="D">Tier D</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table" id="block-rankings-table">
+              <thead>
+                <tr>
+                  <th class="sortable" data-sort="rank">Rank</th>
+                  <th class="sortable" data-sort="name">Block / Anchal</th>
+                  <th class="sortable" data-sort="score">WAPI Score</th>
+                  <th>Tier</th>
+                </tr>
+              </thead>
+              <tbody id="block-rankings-tbody"></tbody>
+            </table>
+          </div>
+          <div class="table-footer">
+            <span id="block-table-showing">Showing 0 blocks</span>
+            <div id="block-table-pagination" class="pagination-bar"></div>
           </div>
       </div>
     </section>
@@ -137,12 +170,18 @@
       <div class="kpi-grid" id="workload-kpis"></div>
 
       <div class="card">
-        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div>
-            <h3 id="workload-table-title">Rank-Ordered Workload &amp; Fairness Comparison</h3>
-            <p class="card-sub">Listed in WAPI Rank order (#1, #2, #3...) so you can compare actual disposal against what is expected for each unit's caseload.</p>
+            <h3 id="workload-table-title">Workload &amp; Fairness Comparison</h3>
+            <p class="card-sub">Ordered by WAPI Rank — see how actual disposal compares against what is expected for each unit's caseload.</p>
           </div>
-          <input type="search" id="workload-search" class="input-search" placeholder="Filter by unit or district..." />
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="seg-switch" id="workload-level-switch" role="group" aria-label="Workload Level">
+              <button type="button" class="seg-btn active" data-level="blocks">Blocks</button>
+              <button type="button" class="seg-btn" data-level="districts">Districts</button>
+            </div>
+            <input type="search" id="workload-search" class="input-search" placeholder="Filter by unit or district..." />
+          </div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
@@ -150,12 +189,12 @@
               <tr>
                 <th>WAPI Rank</th>
                 <th>Unit</th>
-                <th>Workload (Cases/Staff)</th>
+                <th>Workload</th>
                 <th>Actual Disposal</th>
-                <th>Expected for Workload</th>
-                <th>Difference</th>
-                <th>Old Raw Rank</th>
-                <th>Rank Shift (Fairness)</th>
+                <th>Expected</th>
+                <th>Gap</th>
+                <th>Raw Rank</th>
+                <th>Rank Shift</th>
               </tr>
             </thead>
             <tbody id="workload-tbody"></tbody>
@@ -169,6 +208,6 @@
     </section>
   </main>
 
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
