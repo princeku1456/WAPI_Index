@@ -89,12 +89,6 @@
               <select id="filter-district" class="select-ctrl">
                 <option value="">All Districts</option>
               </select>
-              <select id="filter-trend" class="select-ctrl">
-                <option value="">All Trends</option>
-                <option value="Improving">Improving</option>
-                <option value="Steady">Steady</option>
-                <option value="Worsening">Worsening</option>
-              </select>
               <label class="checkbox-ctrl">
                 <input type="checkbox" id="filter-flagged" />
                 <span>Capped at Tier B</span>
@@ -114,11 +108,9 @@
               <thead>
                 <tr>
                   <th class="sortable" data-sort="rank">Rank</th>
-                  <th class="sortable" data-sort="wk_chg" title="Rank change vs previous period">Chg.</th>
                   <th class="sortable" data-sort="name">Unit</th>
                   <th class="sortable" data-sort="score">WAPI Score</th>
                   <th>Tier</th>
-                  <th>90-Day Trend</th>
                 </tr>
               </thead>
               <tbody id="rankings-tbody"></tbody>

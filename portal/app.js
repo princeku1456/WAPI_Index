@@ -102,12 +102,6 @@ function bindEvents() {
     renderBiharMap();
   });
 
-  document.getElementById("filter-trend").addEventListener("change", (e) => {
-    filterState.trend = e.target.value;
-    filterState.visibleCount = 40;
-    renderRankingsTable();
-  });
-
   document.getElementById("filter-flagged").addEventListener("change", (e) => {
     filterState.flaggedOnly = e.target.checked;
     filterState.visibleCount = 40;
@@ -484,12 +478,6 @@ function fmtZ(z) {
   return `<span class="${cls}">${sign}${z.toFixed(2)}</span>`;
 }
 
-function fmtChg(chg) {
-  if (chg > 0) return `<span class="chg-up">&#9650; +${chg}</span>`;
-  if (chg < 0) return `<span class="chg-down">&#9660; ${chg}</span>`;
-  return `<span class="chg-flat">–</span>`;
-}
-
 function renderRankingsTable() {
   const units = getLevelObj().ranked;
   let filtered = units.filter((u) => {
@@ -499,7 +487,6 @@ function renderRankingsTable() {
     }
     if (filterState.district && u.district !== filterState.district) return false;
     if (filterState.tier && u.tier !== filterState.tier) return false;
-    if (filterState.trend && u.trend_90 !== filterState.trend) return false;
     if (filterState.flaggedOnly && u.floor_flags.length === 0) return false;
     return true;
   });
@@ -527,7 +514,6 @@ function renderRankingsTable() {
 
       return `<tr data-id="${u.id}">
         <td><strong>#${u.rank}</strong></td>
-        <td>${fmtChg(u.wk_chg)}</td>
         <td><strong>${u.name}</strong>${unitSub}</td>
         <td>
           <div class="score-cell">
@@ -536,7 +522,6 @@ function renderRankingsTable() {
           </div>
         </td>
         <td><span class="tier-badge tier-${u.tier}-badge">Tier ${u.tier}${capNote}</span></td>
-        <td><span class="trend-chip trend-${u.trend_90}">${u.trend_90}</span></td>
       </tr>`;
     })
     .join("");
@@ -621,7 +606,6 @@ function renderScorecard() {
                   <th>Workload (L)</th>
                   <th>Disposal (%)</th>
                   <th>Pending (CP)</th>
-                  <th>90-Day Trend</th>
                 </tr>
               </thead>
               <tbody>
@@ -642,7 +626,6 @@ function renderScorecard() {
                       <td>${b.L} <span class="hint-text">(${b.E} staff)</span></td>
                       <td>${b.D_raw}%</td>
                       <td>${b.CP.toLocaleString()}</td>
-                      <td><span class="trend-chip trend-${b.trend_90}">${b.trend_90}</span></td>
                     </tr>`;
                   })
                   .join("")}
@@ -663,7 +646,7 @@ function renderScorecard() {
         <div class="sc-score-box">
           <div class="kpi-label">WAPI Composite Score</div>
           <div class="sc-score-big">${u.score.toFixed(1)} <span style="font-size:15px;color:var(--muted);font-weight:500;">/ 100</span></div>
-          <div style="margin-top:4px;">Statewide Rank: <strong>#${u.rank}</strong> (${fmtChg(u.wk_chg)} WoW) · 90d Trend: <span class="trend-chip trend-${u.trend_90}">${u.trend_90}</span></div>
+          <div style="margin-top:4px;">Statewide Rank: <strong>#${u.rank}</strong></div>
         </div>
       </div>
 
